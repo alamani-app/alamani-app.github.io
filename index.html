@@ -163,7 +163,7 @@ function syMerge(a,b){ // a=local, b=remote ; union by id, newer snapshot wins o
  const um=new Map();(ol.users||[]).forEach(x=>um.set(x.u,x));(nw.users||[]).forEach(x=>um.set(x.u,x));out.users=[...um.values()];
  out.pw=nw.pw;out.sq=nw.sq;out.sa=nw.sa;
  out.seq=Math.max(a.seq||1,b.seq||1);return out}
-function normD(o){o.needs=o.needs||[];(o.sales||[]).forEach(x=>{x.items=x.items||[];x.trFlags=x.trFlags||[]});(o.debts||[]).forEach(x=>{x.pays=x.pays||[]});(o.suppliers||[]).forEach(x=>{x.wanted=x.wanted||[];x.txns=x.txns||[];x.orders=x.orders||[];x.orders.forEach(od=>{od.pays=od.pays||[];od.items=od.items||[]})});return o}
+function normD(o){o.needs=o.needs||[];(o.sales||[]).forEach(x=>{x.items=x.items||[];x.trFlags=x.trFlags||[]});(o.debts||[]).forEach(x=>{x.pays=x.pays||[]});(o.suppliers||[]).forEach(x=>{x.wanted=x.wanted||[];x.txns=x.txns||[];x.orders=x.orders||[];x.txns.forEach(t=>{if(t.kind!=null){t.amt=(t.kind==='debt'||t.kind==='due')?-Math.abs(N(t.amt)):Math.abs(N(t.amt));delete t.kind}});x.orders.forEach(od=>{od.pays=od.pays||[];od.items=od.items||[];od.kind=od.kind||'order';if(od.total==null)od.total=N(od.items.reduce((s,i)=>s+N(i.qty)*N(i.cost),0));if(od.paid==null)od.paid=N(od.pays.reduce((s,p)=>s+N(p.amt),0))})});return o}
 function syAdopt(o){D=Object.assign({products:[],sales:[],debts:[],suppliers:[],needs:[],seq:1},normD(o));localStorage.setItem(KEY,JSON.stringify(D));if(window.Native){try{Native.sync(JSON.stringify(D))}catch(e){}}}
 async function syncNow(inter){
  if(syBusy)return;
@@ -227,7 +227,7 @@ function saleInvoiceTXT(s){let t='الأماني كوزماتك\nفاتورة ب
  s.items.forEach(i=>{t+=i.name+' ×'+i.qty+' · '+fm(i.price)+' = '+fm(i.qty*i.price)+'\n'});
  if(s.disc>0)t+='\nالمجموع قبل الخصم: '+fm(s.sub||N(s.total+s.disc))+'\nالخصم: '+fm(s.disc)+'\n';
  t+='\nالإجمالي: '+fm(s.total)+'\nالمدفوع: '+fm(s.paid)+(s.remaining>0?'\nالمتبقي: '+fm(s.remaining)+' على '+s.debtor:'')+'\nطريقة الدفع: '+(s.method==='cash'?'نقدي':trTxt(s)+(s.ref?' · '+s.ref:''))+'\n';return t}
-function supDebtsList(){const out=[];D.suppliers.forEach(s=>{s.orders.forEach(o=>{const l=N(oTotal(o)-oPaid(o));if(l>0)out.push({name:s.name,date:o.date,due:o.due||'',amt:l})});(s.txns||[]).forEach(t=>{if(t.kind==='due'||t.kind==='debt')out.push({name:s.name,date:t.date,due:t.due||'',amt:t.amt})})});return out.sort((a,b)=>(a.due||'9999')<(b.due||'9999')?-1:1)}
+function supDebtsList(){const out=[];D.suppliers.forEach(s=>{s.orders.forEach(o=>{if(o.kind==='ret')return;const l=N(oTotal(o)-oPaid(o));if(l>0)out.push({name:s.name,date:o.date,due:o.due||'',amt:l})});(s.txns||[]).forEach(t=>{if(N(t.amt)<0)out.push({name:s.name,date:t.date,due:t.due||'',amt:-N(t.amt)})})});return out.sort((a,b)=>(a.due||'9999')<(b.due||'9999')?-1:1)}
 function debtsTXT(){const L=D.debts.filter(d=>dLeft(d)>0).sort((a,b)=>a.due<b.due?-1:1),S=supDebtsList();let t='الأماني كوزماتك · كشف الديون · '+today()+'\n\n◀ ديون لنا (على الزبائن):\n';
  L.forEach(d=>{t+='· '+d.name+' · المتبقي '+fm(dLeft(d))+' من '+fm(d.amount)+' · السداد '+d.due+(d.due<today()?' (متأخر)':'')+'\n'});
  t+='الإجمالي لنا: '+fm(totalDebts())+'\n\n◀ ديون علينا (للمحلات):\n';
@@ -264,12 +264,15 @@ function stopScan(){scanning=false;if(reader){try{reader.reset()}catch(e){}reade
 // products
 const pById=id=>D.products.find(p=>p.id===id);
 const pByCode=c=>D.products.find(p=>p.barcode&&p.barcode===String(c).trim());
+function expTag(p){if(!p.exp)return '';const d=new Date();d.setMonth(d.getMonth()+3);const lim=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+ if(p.exp<today())return `<span class="tag b">⏳ منتهي ${p.exp}</span>`;
+ if(p.exp<=lim)return `<span class="tag w">⏳ ينتهي ${p.exp}</span>`;return ''}
 function rProducts(q){q=(typeof q==='string'?q:'').trim();
  const L=D.products.filter(p=>!q||(p.name+' '+p.barcode).includes(q));
  $('#main').innerHTML=`<div class="pg"><input id="q" placeholder="بحث بالاسم أو الباركود" value="${esc(q)}" oninput="rProducts(this.value);document.getElementById('q').focus()">
  <div class="sm" style="margin:6px 2px">${D.products.length} منتج · قيمة المخزون بالتكلفة: ${fm(D.products.reduce((s,p)=>s+p.cost*p.stock,0))}</div>
  ${L.map(p=>`<div class="card" onclick="prodForm('${p.id}')"><div class="it"><div><b>${esc(p.name)}</b><div class="sm">باركود: ${esc(p.barcode)||'—'}</div></div><div style="text-align:left"><div>${fm(p.price)}</div><div class="sm">تكلفة ${fm(p.cost)}</div></div></div>
- <div style="margin-top:6px"><span class="tag ${p.stock<=0?'b':p.stock<=3?'w':''}">المخزون: ${p.stock}</span> <span class="sm">ربح القطعة ${fm(p.price-p.cost)}</span></div></div>`).join('')||'<div class="empty">لا يوجد منتجات. اضغط + لإضافة منتج.</div>'}</div>`;
+ <div style="margin-top:6px"><span class="tag ${p.stock<=0?'b':p.stock<=3?'w':''}">المخزون: ${p.stock}</span> ${expTag(p)} <span class="sm">ربح القطعة ${fm(p.price-p.cost)}${p.by?' · أضافه '+esc(p.by):''}</span></div></div>`).join('')||'<div class="empty">لا يوجد منتجات. اضغط + لإضافة منتج.</div>'}</div>`;
  $('#fabw').innerHTML=`<button class="fab" onclick="prodForm()">+ منتج</button>`}
 function prodForm(id,code,nm){const p=id?pById(id):{name:nm||'',price:'',cost:'',barcode:code||'',stock:'',notes:''};
  sheet(`<h3>${id?'تعديل منتج':'منتج جديد'}</h3>
@@ -277,7 +280,8 @@ function prodForm(id,code,nm){const p=id?pById(id):{name:nm||'',price:'',cost:''
  <label>الباركود</label><div class="row"><input id="f_b" value="${esc(p.barcode)}" inputmode="numeric" style="flex:3"><button class="btn g s" style="flex:1" onclick="scanInto()">📷 مسح</button></div>
  <div id="scw"></div>
  <div class="row"><div><label>سعر البيع</label><input id="f_p" type="number" inputmode="decimal" value="${esc(p.price)}"></div><div><label>سعر التكلفة</label><input id="f_c" type="number" inputmode="decimal" value="${esc(p.cost)}"></div></div>
- <label>العدد في المخزن</label><input id="f_s" type="number" inputmode="numeric" value="${esc(p.stock)}">
+ <label>العدد</label><input id="f_s" type="number" inputmode="numeric" value="${esc(p.stock)}">
+ <label>تاريخ الانتهاء (اختياري — بتنبّهك قبله بـ٣ شهور بقائمة المنتجات)</label><input id="f_x" type="date" value="${esc(p.exp||'')}">
  <label>تفاصيل (اختياري)</label><textarea id="f_t" rows="2">${esc(p.notes)}</textarea>
  <button class="btn" onclick="saveProd('${id||''}')">حفظ</button>${id?`<button class="btn r" onclick="delProd('${id}')">حذف المنتج</button>`:''}`)}
 function scanInto(){scanTarget='sheet';let first=null;$('#scw').innerHTML='<div class="scan"><video id="sv" playsinline muted></video></div><div class="sm" id="scmsg" style="text-align:center;margin-top:4px">امسح الباركود (المسح 1 من 2)</div>';
@@ -287,8 +291,8 @@ function scanInto(){scanTarget='sheet';let first=null;$('#scw').innerHTML='<div 
   else{first=null;if(navigator.vibrate)navigator.vibrate([100,60,100]);const m=$('#scmsg');if(m)m.innerHTML='⚠️ القراءة الثانية مختلفة عن الأولى. أعد المسح من البداية (المسح 1 من 2)'}})}
 function saveProd(id){const n=$('#f_n').value.trim(),b=$('#f_b').value.trim();if(!n){alert('اكتب اسم المنتج');return}
  if(b){const o=pByCode(b);if(o&&o.id!==id){alert('الباركود مستخدم للمنتج: '+o.name);return}}
- const v={name:n,barcode:b,price:N($('#f_p').value),cost:N($('#f_c').value),stock:parseInt($('#f_s').value)||0,notes:$('#f_t').value.trim()};
- if(id)Object.assign(pById(id),v);else D.products.unshift(Object.assign({id:uid(),lastPrice:null},v));
+ const v={name:n,barcode:b,price:N($('#f_p').value),cost:N($('#f_c').value),stock:parseInt($('#f_s').value)||0,exp:$('#f_x').value||'',notes:$('#f_t').value.trim()};
+ if(id)Object.assign(pById(id),v);else D.products.unshift(Object.assign({id:uid(),lastPrice:null,by:CU?CU.u:''},v));
  save();stopScan();closeSheet();if(CU&&CU.role==='cashier'&&view==='newsale')drawSale();else rProducts()}
 function delProd(id){if(!confirm('حذف المنتج؟'))return;D.products=D.products.filter(p=>p.id!==id);save();closeSheet();rProducts()}
 // sales
@@ -378,15 +382,15 @@ async function debtView(id){const d=D.debts.find(x=>x.id===id);
 async function payDebt(id){const d=D.debts.find(x=>x.id===id),a=N($('#pa').value);if(a<=0||a>dLeft(d)){alert('مبلغ غير صحيح');return}const f=$('#pf')&&$('#pf').files[0];let k='';if(f){k=uid();await imgPut(k,await shrink(f))}d.pays.push({amt:a,date:today(),img:k});save();closeSheet();rDebts()}
 // suppliers
 const trTxt=s=>[s.appType,...(s.trFlags||[])].filter(Boolean).join(' · ');
-const oTotal=o=>N((o.items||[]).reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>N((o.pays||[]).reduce((s,p)=>s+p.amt,0));
+const oTotal=o=>o.total!=null?N(o.total):N((o.items||[]).reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>o.paid!=null?N(o.paid):N((o.pays||[]).reduce((s,p)=>s+p.amt,0));
 const normName=x=>String(x||'').trim().replace(/\s+/g,' ');
-const supOwed=s=>N((s.orders||[]).reduce((t,o)=>t+oTotal(o)-oPaid(o),0)+(s.txns||[]).reduce((t,x)=>t+(x.kind==='debt'||x.kind==='due'?x.amt:-x.amt),0));
-const totalSupDebts=()=>N(D.suppliers.reduce((t,s)=>t+supOwed(s),0));
+const supOwed=s=>N((s.orders||[]).reduce((t,o)=>t+(o.kind==='ret'?-oTotal(o):oTotal(o)-oPaid(o)),0)+(s.txns||[]).reduce((t,x)=>t-N(x.amt||0),0));
+const totalSupDebts=()=>N(D.suppliers.reduce((t,s)=>t+Math.max(0,supOwed(s)),0));
 // due-soon notifications
 function dueItems(){const t=today(),out=[];const ddiff=dd=>{const x=new Date(dd+'T00:00:00');if(isNaN(x))return null;return Math.round((x-new Date(t+'T00:00:00'))/86400000)};
  D.debts.forEach(d=>{const l=dLeft(d);if(l<=0||!d.due)return;const days=ddiff(d.due);if(days===null)return;if(days<=2)out.push({id:'c'+d.id,kind:'c',name:d.name,amt:l,due:d.due,days})});
- D.suppliers.forEach(s=>{s.orders.forEach(o=>{const l=N(oTotal(o)-oPaid(o));if(l<=0||!o.due)return;const days=ddiff(o.due);if(days===null)return;if(days<=2)out.push({id:'s'+o.id,kind:'s',name:s.name,amt:l,due:o.due,days})});
- (s.txns||[]).forEach(t=>{if(t.kind!=='due'||!t.due)return;const days=ddiff(t.due);if(days===null||days>2)return;out.push({id:'t'+t.id,kind:'s',name:s.name,amt:t.amt,due:t.due,days})})});
+ D.suppliers.forEach(s=>{s.orders.forEach(o=>{if(o.kind==='ret')return;const l=N(oTotal(o)-oPaid(o));if(l<=0||!o.due)return;const days=ddiff(o.due);if(days===null)return;if(days<=2)out.push({id:'s'+o.id,kind:'s',name:s.name,amt:l,due:o.due,days})});
+ (s.txns||[]).forEach(t=>{if(!t.due||N(t.amt)>=0)return;const days=ddiff(t.due);if(days===null||days>2)return;out.push({id:'t'+t.id,kind:'s',name:s.name,amt:-N(t.amt),due:t.due,days})})});
  return out.sort((a,b)=>a.days-b.days)}
 function duesBanner(dues){if(!dues.length)return '';const lbl=x=>x.days<0?'متأخر '+(-x.days)+' يوم':x.days===0?'اليوم':x.days===1?'غداً':'بعد يومين';
  return `<div class="card" style="border-right:4px solid #c0392b"><b>⏰ تنبيهات الدفعات (${dues.length})</b>${dues.slice(0,5).map(x=>`<div class="sm" style="margin-top:4px">${x.kind==='c'?'👤':'🚚'} ${esc(x.name)} · <b>${fm(x.amt)}</b> · ${lbl(x)}</div>`).join('')}${'Notification' in window&&!isNat()&&Notification.permission==='default'?'<div style="margin-top:8px"><button class="btn g s" onclick="Notification.requestPermission().then(function(){render()})">🔔 تفعيل إشعارات المتصفح</button></div>':''}</div>`}
@@ -451,108 +455,147 @@ function rSuppliers(){$('#main').innerHTML=`<div class="pg"><div class="card it"
  <div class="card"><h3 style="margin-top:0">🛍️ احتياجات للشراء</h3>
  <div>${(D.needs||[]).map(x=>`<span class="chip" onclick="delNeed('${x.id}')">${esc(x.name)} ✕</span>`).join('')||'<span class="sm">لا يوجد احتياجات</span>'}</div>
  <div class="row" style="margin-top:6px"><input id="nd" placeholder="غرض مطلوب شراؤه" style="flex:3"><button class="btn g s" style="flex:1" onclick="addNeed()">إضافة</button><button class="btn o s" style="flex:1" onclick="needScan()">📷 مسح</button></div>
- <div class="sm" style="margin-top:4px">أي غرض بينشتري بأي طلبية بينحذف تلقائياً من هون ومن "المطلوب" عند المحل.</div></div>
- ${D.suppliers.map(s=>`<div class="card" onclick="supView('${s.id}')"><div class="it"><b>${esc(s.name)}</b>${supOwed(s)>0?`<span class="tag b">علينا ${fm(supOwed(s))}</span>`:'<span class="tag">لا دين</span>'}</div><div class="sm">${esc(s.phone)} · ${(s.orders||[]).length} طلبية</div></div>`).join('')||'<div class="empty">لا يوجد محلات. اضغط + لإضافة محل.</div>'}</div>`;
- $('#fabw').innerHTML=`<button class="fab" onclick="supForm()">+ محل</button>`}
+ <div class="sm" style="margin-top:4px">أي غرض بينشتري بأي طلبية بينحذف تلقائياً من هون ومن "المطلوب" عند التاجر.</div></div>
+ ${D.suppliers.map(s=>{const w=supOwed(s);return `<div class="card" onclick="supView('${s.id}')"><div class="it"><b>${esc(s.name)}</b>${w>0.004?`<span class="tag b">علينا ${fm(w)}</span>`:w<-0.004?`<span class="tag w">لنا ${fm(-w)}</span>`:'<span class="tag">لا دين</span>'}</div><div class="sm">${esc(s.phone)} · ${(s.orders||[]).length} طلبية</div></div>`}).join('')||'<div class="empty">لا يوجد تجار. اضغط + لإضافة تاجر.</div>'}</div>`;
+ $('#fabw').innerHTML=`<button class="fab" onclick="supForm()">+ تاجر</button>`}
 function supForm(id){const s=id?D.suppliers.find(x=>x.id===id):{name:'',phone:'',address:'',notes:''};
- sheet(`<h3>${id?'تعديل محل':'محل جديد'}</h3><label>اسم المحل</label><input id="s_n" value="${esc(s.name)}"><label>رقم الهاتف</label><input id="s_p" inputmode="tel" value="${esc(s.phone)}"><label>العنوان</label><input id="s_a" value="${esc(s.address)}"><label>ملاحظات</label><textarea id="s_t" rows="2">${esc(s.notes)}</textarea>
- <button class="btn" onclick="saveSup('${id||''}')">حفظ</button>${id?`<button class="btn r" onclick="if(confirm('حذف المحل وكل طلبياته؟')){D.suppliers=D.suppliers.filter(x=>x.id!=='${id}');save();closeSheet();rSuppliers()}">حذف المحل</button>`:''}`)}
-function saveSup(id){const n=$('#s_n').value.trim();if(!n){alert('اكتب اسم المحل');return}const v={name:n,phone:$('#s_p').value.trim(),address:$('#s_a').value.trim(),notes:$('#s_t').value.trim()};
- if(id)Object.assign(D.suppliers.find(x=>x.id===id),v);else D.suppliers.unshift(Object.assign({id:uid(),wanted:[],orders:[]},v));save();closeSheet();rSuppliers()}
-function supView(id,keep){const s=D.suppliers.find(x=>x.id===id);
+ sheet(`<h3>${id?'تعديل التاجر':'تاجر جديد'}</h3><label>اسم التاجر</label><input id="s_n" value="${esc(s.name)}"><label>رقم الهاتف</label><input id="s_p" inputmode="tel" value="${esc(s.phone)}"><label>العنوان</label><input id="s_a" value="${esc(s.address)}"><label>ملاحظات</label><textarea id="s_t" rows="2">${esc(s.notes)}</textarea>
+ <button class="btn" onclick="saveSup('${id||''}')">حفظ</button>${id?`<button class="btn r" onclick="delSup('${id}')">حذف التاجر</button>`:''}`)}
+function saveSup(id){const n=$('#s_n').value.trim();if(!n){alert('اكتب اسم التاجر');return}const v={name:n,phone:$('#s_p').value.trim(),address:$('#s_a').value.trim(),notes:$('#s_t').value.trim()};
+ if(id)Object.assign(D.suppliers.find(x=>x.id===id),v);else D.suppliers.unshift(Object.assign({id:uid(),wanted:[],orders:[],txns:[]},v));save();closeSheet();rSuppliers()}
+function delSup(id){const s=D.suppliers.find(x=>x.id===id);if(!s)return;const w=supOwed(s);
+ if(Math.abs(w)>0.004){if(!confirm('⚠️ '+(w>0?'علينا له '+fm(w):'لنا عنده رصيد '+fm(-w))+' — حذف التاجر بيحذف كل طلبياته وحركاته نهائياً. متأكد؟'))return}
+ else if(!confirm('حذف التاجر وكل طلبياته؟'))return;
+ D.suppliers=D.suppliers.filter(x=>x.id!==id);save();closeSheet();rSuppliers()}
+function supView(id){const s=D.suppliers.find(x=>x.id===id);const w=supOwed(s);
+ const hist=[...(s.orders||[]).map(o=>({d:o.date,k:o.kind==='ret'?'ret':'ord',o})),...(s.txns||[]).map(t=>({d:t.date,k:'txn',t}))].sort((a,b)=>String(b.d)<String(a.d)?1:-1);
  sheet(`<h3>${esc(s.name)}</h3><div class="sm">${esc(s.phone)} ${esc(s.address)}</div>${s.notes?`<div class="sm">${esc(s.notes)}</div>`:''}
- <div class="card it" style="margin-top:8px"><span>المتبقي علينا</span><span class="big">${fm(supOwed(s))}</span></div>
- <button class="btn g s" onclick="supForm('${id}')">تعديل بيانات المحل</button>
+ <div class="card it" style="margin-top:8px"><span>${w>0.004?'المتبقي علينا':w<-0.004?'رصيد لنا عنده':'الحساب'}</span><span class="big" ${w<-0.004?'style="color:#2e8b57"':''}>${fm(Math.abs(w))}</span></div>
+ <div class="row" style="margin-top:8px;gap:6px"><button class="btn" style="flex:1" onclick="orderForm('${id}')">🧾 طلبية جديدة</button><button class="btn g" style="flex:1" onclick="txnForm('${id}')">💵 مبلغ مستحق</button><button class="btn o" style="flex:1" onclick="retForm('${id}')">↩️ مرجع</button></div>
+ <button class="btn g s" style="margin-top:6px" onclick="supForm('${id}')">تعديل بيانات التاجر</button>
  <h3 style="margin-top:12px">المنتجات المطلوبة منه</h3>
- <div>${s.wanted.map((w,k)=>`<span class="chip" onclick="if(confirm('حذف؟')){D.suppliers.find(x=>x.id==='${id}').wanted.splice(${k},1);save();supView('${id}')}">${esc(w)} ✕</span>`).join('')||'<span class="sm">لا يوجد</span>'}</div>
- <div class="row" style="margin-top:6px"><input id="w" placeholder="منتج مطلوب" style="flex:3"><button class="btn g s" style="flex:1" onclick="if($('#w').value.trim()){D.suppliers.find(x=>x.id==='${id}').wanted.push($('#w').value.trim());save();supView('${id}')}">إضافة</button></div>
- <h3 style="margin-top:12px">حركات بدون طلبية</h3>
- ${(s.txns||[]).slice().reverse().map(t=>`<div class="card" onclick="txnView('${id}','${t.id}')"><div class="it"><b>${TXK[t.kind]||'💵 دفعة'} · ${fm(t.amt)}</b><span class="sm">${fd(t.date)}</span></div>${t.note?`<div class="sm">${esc(t.note)}</div>`:''}</div>`).join('')||'<div class="sm">لا يوجد حركات</div>'}
- <div class="row" style="margin-top:6px"><button class="btn g s" style="flex:1" onclick="txnForm('${id}')">+ حركة مبلغ بدون طلبية</button></div>
- <h3 style="margin-top:12px">الطلبيات</h3>
- ${s.orders.slice().reverse().map(o=>`<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>${fd(o.date)} · ${fm(oTotal(o))}</b>${oTotal(o)-oPaid(o)>0?`<span class="tag b">متبقي ${fm(oTotal(o)-oPaid(o))}</span>`:'<span class="tag">مدفوعة</span>'}</div><div class="sm">${o.items.map(i=>esc(i.name)+' ×'+i.qty).join('، ')}</div></div>`).join('')||'<div class="sm">لا يوجد طلبيات</div>'}
- <button class="btn" onclick="orderForm('${id}')">+ طلبية جديدة (عدة منتجات + فاتورة + إشعار دفع)</button>`)}
+ <div>${(s.wanted||[]).map((x,k)=>`<span class="chip" onclick="if(confirm('حذف؟')){D.suppliers.find(y=>y.id==='${id}').wanted.splice(${k},1);save();supView('${id}')}">${esc(x)} ✕</span>`).join('')||'<span class="sm">لا يوجد</span>'}</div>
+ <div class="row" style="margin-top:6px"><input id="w" placeholder="منتج مطلوب" style="flex:3"><button class="btn g s" style="flex:1" onclick="if($('#w').value.trim()){D.suppliers.find(y=>y.id==='${id}').wanted.push($('#w').value.trim());save();supView('${id}')}">إضافة</button></div>
+ <h3 style="margin-top:12px">السجل</h3>
+ ${hist.map(h=>{if(h.k==='txn'){const t=h.t,a=N(t.amt);return `<div class="card" onclick="txnView('${id}','${t.id}')"><div class="it"><b>${a<0?'📜 دين '+fm(-a):'💵 رصيد '+fm(a)}</b><span class="sm">${fd(t.date)}</span></div><div class="sm">${t.note?esc(t.note):''}${t.by?' · '+esc(t.by):''}</div></div>`}
+  const o=h.o,l=N(oTotal(o)-oPaid(o));
+  if(h.k==='ret')return `<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>↩️ مرجع · ${fm(oTotal(o))}</b><span class="sm">${fd(o.date)}</span></div><div class="sm">${(o.items||[]).map(i=>esc(i.name)+' ×'+i.qty).join('، ')}${o.by?' · '+esc(o.by):''}</div></div>`;
+  return `<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>🧾 ${fd(o.date)} · ${fm(oTotal(o))}</b>${l>0.004?`<span class="tag b">متبقي ${fm(l)}</span>`:'<span class="tag">مدفوعة</span>'}</div><div class="sm">${o.invNo?'فاتورة '+esc(o.invNo)+' · ':''}${(o.items||[]).map(i=>esc(i.name)+' ×'+i.qty).join('، ')}${o.by?' · '+esc(o.by):''}</div></div>`}).join('')||'<div class="sm">لا يوجد حركات بعد</div>'}`)}
 let OS={};
-function orderForm(sid){OS={date:today(),due:'',items:[],inv:'',payAmt:'',payImg:'',n:'',q:1,c:'',nt:''};drawOrder(sid)}
-function readOS(){const g=i=>document.getElementById(i);if(!g('o_d'))return;OS.date=g('o_d').value||OS.date;OS.due=g('o_due').value;OS.n=g('o_n').value;OS.q=g('o_q').value;OS.c=g('o_c').value;OS.payAmt=g('o_pa').value;if(g('o_nt'))OS.nt=g('o_nt').value}
+function orderForm(sid){OS={date:today(),due:'',items:[],invNo:'',tot:'',payAmt:'',method:'بنك',inv:'',payImg:'',n:'',q:1,c:'',nt:''};drawOrder(sid)}
+function readOS(){const g=i=>document.getElementById(i);if(!g('o_d'))return;OS.date=g('o_d').value||OS.date;OS.due=g('o_due').value;OS.invNo=g('o_no').value;OS.tot=g('o_tot').value;OS.payAmt=g('o_pa').value;OS.method=g('o_m').value;OS.n=g('o_n').value;OS.q=g('o_q').value;OS.c=g('o_c').value;if(g('o_nt'))OS.nt=g('o_nt').value}
 function osTotal(){return N(OS.items.reduce((s,i)=>s+i.qty*i.cost,0))}
 function drawOrder(sid){const tot=osTotal();
- sheet(`<h3>طلبية جديدة</h3><label>التاريخ</label><input id="o_d" type="date" value="${OS.date}">
- <label>موعد السداد (اختياري، للتنبيه قبل الموعد)</label><input id="o_due" type="date" value="${esc(OS.due||'')}">
- <h3 style="margin-top:12px">منتجات الطلبية (${OS.items.length})</h3>
- ${OS.items.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="readOS();OS.items.splice(${k},1);drawOrder('${sid}')">✕</button></div><div class="sm">${i.qty} × ${fm(i.cost)} = ${fm(i.qty*i.cost)}</div></div>`).join('')||'<div class="sm">لم تضف منتجات بعد</div>'}
+ sheet(`<h3>🧾 طلبية جديدة</h3>
+ <div class="row"><div><label>التاريخ</label><input id="o_d" type="date" value="${OS.date}"></div><div><label>رقم الفاتورة</label><input id="o_no" value="${esc(OS.invNo)}" placeholder="اختياري"></div></div>
+ <h3 style="margin-top:12px">تفاصيل الطلبية (منتجات، اختياري)</h3>
+ ${OS.items.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="readOS();OS.items.splice(${k},1);drawOrder('${sid}')">✕</button></div><div class="sm">${i.qty} × ${fm(i.cost)} = ${fm(i.qty*i.cost)}</div></div>`).join('')||'<div class="sm">بدون منتجات — فاتورة بمبلغ فقط</div>'}
  <div class="card" style="border:2px dashed #b8336a"><b>إضافة منتج للطلبية</b><label>المنتج</label><input id="o_n" list="pl" value="${esc(OS.n)}"><datalist id="pl">${D.products.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>
  <div class="row"><div><label>العدد</label><input id="o_q" type="number" inputmode="numeric" value="${esc(OS.q)}"></div><div><label>سعر التكلفة للقطعة</label><input id="o_c" type="number" inputmode="decimal" value="${esc(OS.c)}"></div></div>
- <button class="btn gr" onclick="addOI('${sid}')">+ إضافة منتج (وبعدها أضف منتج آخر)</button></div>
- <div class="card it"><span>مجموع الطلبية</span><b class="big">${fm(tot)}</b></div>
- <h3>📄 فاتورة الطلبية</h3>${OS.inv?`<img class="rc" src="${OS.inv}"><button class="btn g s" style="margin-top:6px" onclick="OS.inv='';readOS();drawOrder('${sid}')">إزالة الصورة</button>`:''}
- <label>${OS.inv?'استبدال صورة الفاتورة':'إرفاق صورة الفاتورة'}</label><input type="file" accept="image/*" onchange="pickOS(this,'inv','${sid}')">
- <h3 style="margin-top:12px">💳 دفعة وإشعار دفع (اختياري)</h3>
- <label>المبلغ المدفوع الآن</label><input id="o_pa" type="number" inputmode="decimal" value="${esc(OS.payAmt)}" placeholder="0">
- ${OS.payImg?`<img class="rc" src="${OS.payImg}"><button class="btn g s" style="margin-top:6px" onclick="OS.payImg='';readOS();drawOrder('${sid}')">إزالة الصورة</button>`:''}
- <label>${OS.payImg?'استبدال إشعار الدفع':'إرفاق صورة إشعار الدفع'}</label><input type="file" accept="image/*" onchange="pickOS(this,'payImg','${sid}')">
- <label>ملاحظات على الطلبية</label><textarea id="o_nt" rows="2">${esc(OS.nt||'')}</textarea>
+ <button class="btn gr" onclick="addOI('${sid}')">+ إضافة منتج</button></div>
+ <div class="row"><div><label>مبلغ الفاتورة</label><input id="o_tot" type="number" inputmode="decimal" value="${esc(OS.tot)}" placeholder="${tot||'0'}" oninput="updOLeft()"></div><div><label>المبلغ المدفوع</label><input id="o_pa" type="number" inputmode="decimal" value="${esc(OS.payAmt)}" placeholder="0" oninput="updOLeft()"></div></div>
+ <div class="card it"><span>المتبقي</span><b class="big" id="o_left">${fm((N(OS.tot)||tot)-N(OS.payAmt))}</b></div>
+ <label>آلية الدفع</label><select id="o_m">${['بنك','بال بي','جوال بي'].map(m=>`<option${OS.method===m?' selected':''}>${m}</option>`).join('')}</select>
+ <label>موعد السداد (اختياري، للتنبيه قبل الموعد)</label><input id="o_due" type="date" value="${esc(OS.due||'')}">
+ <h3>🔔 إشعار الدفع</h3>${OS.payImg?`<img class="rc" src="${OS.payImg}"><button class="btn g s" style="margin-top:6px" onclick="OS.payImg='';readOS();drawOrder('${sid}')">إزالة الصورة</button>`:''}
+ <label>${OS.payImg?'استبدال إشعار الدفع':'إرفاق إشعار الدفع (كاميرا أو استوديو)'}</label><input type="file" accept="image/*" onchange="pickOS(this,'payImg','${sid}')">
+ <h3>📄 صورة الفاتورة</h3>${OS.inv?`<img class="rc" src="${OS.inv}"><button class="btn g s" style="margin-top:6px" onclick="OS.inv='';readOS();drawOrder('${sid}')">إزالة الصورة</button>`:''}
+ <label>${OS.inv?'استبدال صورة الفاتورة':'إرفاق صورة الفاتورة (كاميرا أو استوديو)'}</label><input type="file" accept="image/*" onchange="pickOS(this,'inv','${sid}')">
+ <label>ملاحظات</label><textarea id="o_nt" rows="2">${esc(OS.nt||'')}</textarea>
  <button class="btn" onclick="saveOrder('${sid}')">حفظ الطلبية</button>`)}
+function updOLeft(){const g=i=>document.getElementById(i);if(!g('o_left'))return;const t=N(g('o_tot').value)||osTotal();g('o_left').textContent=fm(t-N(g('o_pa').value))}
 async function pickOS(el,k,sid){const f=el.files[0];if(!f)return;readOS();OS[k]=await shrink(f);drawOrder(sid)}
 function addOI(sid){readOS();const n=OS.n.trim(),q=parseInt(OS.q)||0,c=N(OS.c);if(!n||q<1){alert('اكتب اسم المنتج والعدد');return}OS.items.push({name:n,qty:q,cost:c});OS.n='';OS.q=1;OS.c='';drawOrder(sid)}
 async function saveOrder(sid){readOS();if(OS.n.trim()&&(parseInt(OS.q)||0)>=1){OS.items.push({name:OS.n.trim(),qty:parseInt(OS.q),cost:N(OS.c)});OS.n=''}
- if(!OS.items.length){alert('أضف منتجاً واحداً على الأقل');return}
- const s=D.suppliers.find(x=>x.id===sid),tot=osTotal(),pay=N(OS.payAmt);
- if(pay<0||pay>tot){alert('مبلغ الدفعة أكبر من مجموع الطلبية');return}
- const o={id:uid(),date:OS.date||today(),due:OS.due||'',items:OS.items.slice(),pays:[],invoice:'',receipts:0,notes:OS.nt||''};
+ const s=D.suppliers.find(x=>x.id===sid),tot=N(OS.tot)||osTotal(),pay=N(OS.payAmt);
+ if(tot<=0){alert('اكتب مبلغ الفاتورة أو أضف منتجات');return}
+ if(pay<0||pay>tot){alert('المبلغ المدفوع أكبر من مبلغ الفاتورة');return}
+ const o={id:uid(),kind:'order',date:OS.date||today(),due:OS.due||'',invNo:(OS.invNo||'').trim(),total:tot,paid:pay,method:OS.method||'بنك',items:OS.items.slice(),pays:[],invoice:'',payImg:'',notes:OS.nt||'',by:CU?CU.u:''};
  if(OS.inv){o.invoice=uid();await imgPut(o.invoice,OS.inv)}
- if(pay>0||OS.payImg){let k='';if(OS.payImg){k=uid();await imgPut(k,OS.payImg)}o.pays.push({amt:pay,date:today(),img:k})}
+ if(OS.payImg){o.payImg=uid();await imgPut(o.payImg,OS.payImg)}
  const bought=OS.items.map(i=>normName(i.name));
- s.wanted=(s.wanted||[]).filter(w=>!bought.includes(normName(w)));
- D.needs=(D.needs||[]).filter(x=>!bought.includes(normName(x.name)));
+ if(bought.length){s.wanted=(s.wanted||[]).filter(w=>!bought.includes(normName(w)));D.needs=(D.needs||[]).filter(x=>!bought.includes(normName(x.name)))}
  s.orders.push(o);save();supView(sid)}
-async function orderView(sid,oid){const s=D.suppliers.find(x=>x.id===sid),o=s.orders.find(x=>x.id===oid);const inv=o.invoice?await imgGet(o.invoice):null;
- const rec=[];for(let k=0;k<o.pays.length;k++){if(o.pays[k].img)rec.push(await imgGet(o.pays[k].img))}
+let RS={};
+function retForm(sid){RS={date:today(),items:[],tot:'',n:'',q:1,c:'',nt:''};drawRet(sid)}
+function readRS(){const g=i=>document.getElementById(i);if(!g('r_d'))return;RS.date=g('r_d').value||RS.date;RS.tot=g('r_tot').value;RS.n=g('r_n').value;RS.q=g('r_q').value;RS.c=g('r_c').value;if(g('r_nt'))RS.nt=g('r_nt').value}
+function rsTotal(){return N(RS.items.reduce((s,i)=>s+i.qty*i.cost,0))}
+function drawRet(sid){const tot=rsTotal();
+ sheet(`<h3>↩️ طلبية مرجع</h3><div class="sm" style="margin-bottom:6px">بضاعة راجعة للتاجر: تنخصم من حسابه، وتنقّص كمية المنتجات المطابقة من المخزون.</div>
+ <label>التاريخ</label><input id="r_d" type="date" value="${RS.date}">
+ <h3 style="margin-top:12px">تفاصيل المرجع (${RS.items.length})</h3>
+ ${RS.items.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="readRS();RS.items.splice(${k},1);drawRet('${sid}')">✕</button></div><div class="sm">${i.qty} × ${fm(i.cost)} = ${fm(i.qty*i.cost)}</div></div>`).join('')||'<div class="sm">أضف منتجات المرجع</div>'}
+ <div class="card" style="border:2px dashed #b8336a"><label>المنتج</label><input id="r_n" list="pl" value="${esc(RS.n)}"><datalist id="pl">${D.products.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>
+ <div class="row"><div><label>العدد</label><input id="r_q" type="number" inputmode="numeric" value="${esc(RS.q)}"></div><div><label>سعر التكلفة للقطعة</label><input id="r_c" type="number" inputmode="decimal" value="${esc(RS.c)}"></div></div>
+ <button class="btn gr" onclick="addRI('${sid}')">+ إضافة منتج</button></div>
+ <label>تكلفة المرجع</label><input id="r_tot" type="number" inputmode="decimal" value="${esc(RS.tot)}" placeholder="${tot||'0'}">
+ <label>ملاحظات</label><textarea id="r_nt" rows="2">${esc(RS.nt||'')}</textarea>
+ <button class="btn" onclick="saveRet('${sid}')">حفظ المرجع</button>`)}
+function addRI(sid){readRS();const n=RS.n.trim(),q=parseInt(RS.q)||0,c=N(RS.c);if(!n||q<1){alert('اكتب اسم المنتج والعدد');return}RS.items.push({name:n,qty:q,cost:c});RS.n='';RS.q=1;RS.c='';drawRet(sid)}
+async function saveRet(sid){readRS();if(RS.n.trim()&&(parseInt(RS.q)||0)>=1){RS.items.push({name:RS.n.trim(),qty:parseInt(RS.q),cost:N(RS.c)});RS.n=''}
+ if(!RS.items.length){alert('أضف منتجاً واحداً على الأقل');return}
+ const tot=N(RS.tot)||rsTotal();if(tot<=0){alert('اكتب تكلفة المرجع');return}
+ const s=D.suppliers.find(x=>x.id===sid);
+ if(!confirm('حفظ مرجع بقيمة '+fm(tot)+'؟ بينخصم من حساب التاجر وبينقّص المطابق من المخزون.'))return;
+ const miss=[];
+ RS.items.forEach(i=>{const p=D.products.find(p=>normName(p.name)===normName(i.name));if(p){p.stock=Math.max(0,(p.stock||0)-i.qty)}else miss.push(i.name)});
+ s.orders.push({id:uid(),kind:'ret',date:RS.date||today(),total:tot,paid:0,items:RS.items.slice(),notes:RS.nt||'',by:CU?CU.u:''});
+ save();if(miss.length)alert('ما لقيت هالمنتجات بالمخزون فما تنقّصت: '+miss.join('، '));
+ supView(sid)}
+async function orderView(sid,oid){const s=D.suppliers.find(x=>x.id===sid),o=s.orders.find(x=>x.id===oid);const inv=o.invoice?await imgGet(o.invoice):null,pimg=o.payImg?await imgGet(o.payImg):null;
+ const rec=[];for(let k=0;k<(o.pays||[]).length;k++){if(o.pays[k].img)rec.push(await imgGet(o.pays[k].img))}
  const left=N(oTotal(o)-oPaid(o));
- sheet(`<h3>طلبية ${fd(o.date)}</h3><table><tr><th>المنتج</th><th>العدد</th><th>التكلفة</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.cost)}</td></tr>`).join('')}</table>
- <div class="card" style="margin-top:8px">المجموع: <b>${fm(oTotal(o))}</b><br>المدفوع: ${fm(oPaid(o))}<br>المتبقي علينا: <b>${fm(left)}</b></div>
+ if(o.kind==='ret'){sheet(`<h3>↩️ مرجع ${fd(o.date)}</h3>
+  <table><tr><th>المنتج</th><th>العدد</th><th>التكلفة</th></tr>${(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.cost)}</td></tr>`).join('')}</table>
+  <div class="card" style="margin-top:8px">تكلفة المرجع: <b>${fm(oTotal(o))}</b> (خصم من حساب التاجر)</div>
+  ${o.notes?`<div class="sm">${esc(o.notes)}</div>`:''}${o.by?`<div class="sm">سجّله: ${esc(o.by)}</div>`:''}
+  <button class="btn r" onclick="delOrder('${sid}','${oid}')">حذف المرجع (يرجّع الكميات للمخزون)</button>`);return}
+ sheet(`<h3>🧾 طلبية ${fd(o.date)}${o.invNo?' · فاتورة '+esc(o.invNo):''}</h3>
+ ${(o.items||[]).length?`<table><tr><th>المنتج</th><th>العدد</th><th>التكلفة</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.cost)}</td></tr>`).join('')}</table>`:''}
+ <div class="card" style="margin-top:8px">مبلغ الفاتورة: <b>${fm(oTotal(o))}</b><br>المدفوع: ${fm(oPaid(o))}${o.method?' · '+esc(o.method):''}<br>المتبقي علينا: <b>${fm(left)}</b></div>
  <label>موعد السداد (للتنبيه)</label><div class="row"><input id="od" type="date" value="${o.due||''}" style="flex:3"><button class="btn g s" style="flex:1" onclick="D.suppliers.find(x=>x.id==='${sid}').orders.find(x=>x.id==='${oid}').due=$('#od').value;save();orderView('${sid}','${oid}')">حفظ الموعد</button></div>
  <label>ملاحظات على الطلبية</label><div class="row"><input id="ont" value="${esc(o.notes||'')}" style="flex:3"><button class="btn g s" style="flex:1" onclick="D.suppliers.find(x=>x.id==='${sid}').orders.find(x=>x.id==='${oid}').notes=$('#ont').value;save();orderView('${sid}','${oid}')">حفظ الملاحظات</button></div>
+ ${o.by?`<div class="sm">سجّلها: ${esc(o.by)}</div>`:''}
  <h3>📄 الفاتورة</h3>${inv?`<img class="rc" src="${inv}">`:'<div class="sm">لم تُرفع فاتورة</div>'}
- <label>${inv?'استبدال':'رفع'} صورة الفاتورة</label><input type="file" accept="image/*" onchange="upImg(this,'${sid}','${oid}','inv')">
- <h3 style="margin-top:12px">💳 الدفعات وإشعارات الدفع</h3>
- ${o.pays.map((p,k)=>`<div class="card"><b>${fm(p.amt)}</b> <span class="sm">${p.date}</span>${p.img&&rec[o.pays.slice(0,k).filter(x=>x.img).length]?`<img class="rc" src="${rec[o.pays.slice(0,k).filter(x=>x.img).length]}">`:''}</div>`).join('')}
- ${left>0?`<div class="card"><label>مبلغ الدفعة</label><input id="pa" type="number" inputmode="decimal" value="${left}"><label>إشعار الدفع (صورة، اختياري)</label><input id="pf" type="file" accept="image/*"><button class="btn gr" onclick="payOrder('${sid}','${oid}')">تسجيل دفعة</button></div>`:''}
- <button class="btn r" onclick="if(confirm('حذف الطلبية؟')){const s=D.suppliers.find(x=>x.id==='${sid}');s.orders=s.orders.filter(x=>x.id!=='${oid}');save();supView('${sid}')}">حذف الطلبية</button>`)}
-async function upImg(el,sid,oid,kind){const f=el.files[0];if(!f)return;const o=D.suppliers.find(x=>x.id===sid).orders.find(x=>x.id===oid);const k=uid();await imgPut(k,await shrink(f));if(o.invoice)imgDel(o.invoice);o.invoice=k;save();orderView(sid,oid)}
+ <label>${inv?'استبدال':'رفع'} صورة الفاتورة</label><input type="file" accept="image/*" onchange="upImg(this,'${sid}','${oid}')">
+ <h3 style="margin-top:12px">🔔 إشعار الدفع</h3>${pimg?`<img class="rc" src="${pimg}">`:'<div class="sm">بدون إشعار</div>'}
+ <label>${pimg?'استبدال':'رفع'} إشعار الدفع</label><input type="file" accept="image/*" onchange="upImg2(this,'${sid}','${oid}')">
+ ${(o.pays||[]).length?`<h3 style="margin-top:12px">💳 دفعات سابقة</h3>${o.pays.map((p,k)=>`<div class="card"><b>${fm(p.amt)}</b> <span class="sm">${p.date}</span>${p.img&&rec[o.pays.slice(0,k).filter(x=>x.img).length]?`<img class="rc" src="${rec[o.pays.slice(0,k).filter(x=>x.img).length]}">`:''}</div>`).join('')}`:''}
+ ${left>0.004?`<div class="card"><label>مبلغ الدفعة</label><input id="pa" type="number" inputmode="decimal" value="${left}"><label>إشعار الدفع (صورة، اختياري)</label><input id="pf" type="file" accept="image/*"><button class="btn gr" onclick="payOrder('${sid}','${oid}')">تسجيل دفعة</button></div>`:''}
+ <button class="btn r" onclick="delOrder('${sid}','${oid}')">حذف الطلبية</button>`)}
+async function upImg(el,sid,oid){const f=el.files[0];if(!f)return;const o=D.suppliers.find(x=>x.id===sid).orders.find(x=>x.id===oid);const k=uid();await imgPut(k,await shrink(f));if(o.invoice)imgDel(o.invoice);o.invoice=k;save();orderView(sid,oid)}
+async function upImg2(el,sid,oid){const f=el.files[0];if(!f)return;const o=D.suppliers.find(x=>x.id===sid).orders.find(x=>x.id===oid);const k=uid();await imgPut(k,await shrink(f));if(o.payImg)imgDel(o.payImg);o.payImg=k;save();orderView(sid,oid)}
 async function payOrder(sid,oid){const o=D.suppliers.find(x=>x.id===sid).orders.find(x=>x.id===oid),a=N($('#pa').value);if(a<=0||a>N(oTotal(o)-oPaid(o))){alert('مبلغ غير صحيح');return}
- const f=$('#pf').files[0];let k='';if(f){k=uid();await imgPut(k,await shrink(f))}o.pays.push({amt:a,date:today(),img:k});save();orderView(sid,oid)}
-// حركات المتجر بدون طلبية (دفعة / دين سابق، كل واحدة مع وصل وإشعار منفصلين)
+ const f=$('#pf').files[0];let k='';if(f){k=uid();await imgPut(k,await shrink(f))}o.pays=o.pays||[];o.pays.push({amt:a,date:today(),img:k,by:CU?CU.u:''});o.total=oTotal(o);o.paid=oPaid(o);save();orderView(sid,oid)}
+function delOrder(sid,oid){const s=D.suppliers.find(x=>x.id===sid),o=s.orders.find(x=>x.id===oid);if(!o)return;
+ if(o.kind==='ret'){if(!confirm('حذف المرجع؟ بترجع الكميات المنقّصة للمخزون.'))return;(o.items||[]).forEach(i=>{const p=D.products.find(p=>normName(p.name)===normName(i.name));if(p)p.stock=(p.stock||0)+i.qty})}
+ else if(!confirm('حذف الطلبية؟'))return;
+ s.orders=s.orders.filter(x=>x.id!==oid);save();supView(sid)}
 let TX={};
-const TXK={pay:'💵 دفعة',prepay:'💰 دفعة مسبقة',debt:'📜 دين عليه',due:'⏰ دين مستحق'};
-function txnForm(sid){TX={kind:'pay',amt:'',date:today(),due:'',note:'',rcp:'',ntf:''};drawTxn(sid)}
-function readTxn(){const g=i=>document.getElementById(i);if(!g('t_a'))return;TX.amt=g('t_a').value;TX.date=g('t_d').value||TX.date;TX.note=g('t_n').value;if(g('t_k'))TX.kind=g('t_k').value;if(g('t_du'))TX.due=g('t_du').value}
+function txnForm(sid){TX={amt:'',date:today(),due:'',note:'',rcp:'',ntf:''};drawTxn(sid)}
+function readTxn(){const g=i=>document.getElementById(i);if(!g('t_a'))return;TX.amt=g('t_a').value;TX.date=g('t_d').value||TX.date;TX.note=g('t_n').value;if(g('t_du'))TX.due=g('t_du').value}
 function drawTxn(sid){
- sheet(`<h3>حركة مبلغ بدون طلبية</h3>
- <label>نوع الحركة</label><select id="t_k" onchange="readTxn();drawTxn('${sid}')">
- <option value="pay"${TX.kind==='pay'?' selected':''}>💵 دفعة للمتجر</option>
- <option value="prepay"${TX.kind==='prepay'?' selected':''}>💰 دفعة مسبقة (رصيد إلك عنده)</option>
- <option value="debt"${TX.kind==='debt'?' selected':''}>📜 دين عليه (بدّو ياه منك)</option>
- <option value="due"${TX.kind==='due'?' selected':''}>⏰ دين مستحق (بموعد سداد وتنبيه)</option></select>
- <label>المبلغ</label><input id="t_a" type="number" inputmode="decimal" value="${esc(TX.amt)}" placeholder="0">
+ sheet(`<h3>💵 إضافة مبلغ مستحق</h3>
+ <div class="sm" style="margin-bottom:6px">المبلغ بالسالب أو الموجب: <b>سالب = دين علينا</b> (منعطيه)، <b>موجب = رصيد لنا</b> (بنقّص من حسابه).</div>
+ <label>المبلغ (مثال: -500 دين علينا / 500 رصيد لنا)</label><input id="t_a" type="number" inputmode="decimal" value="${esc(TX.amt)}" placeholder="0">
  <label>التاريخ</label><input id="t_d" type="date" value="${TX.date}">
- ${TX.kind==='due'?`<label>موعد السداد (للتنبيه)</label><input id="t_du" type="date" value="${esc(TX.due||'')}">`:''}
+ <label>موعد السداد (اختياري، للتنبيه)</label><input id="t_du" type="date" value="${esc(TX.due||'')}">
  <label>البيان</label><input id="t_n" value="${esc(TX.note)}" placeholder="مثال: دفعة على الحساب / دين سابق">
  <h3 style="margin-top:12px">🧾 صورة الوصل</h3>${TX.rcp?`<img class="rc" src="${TX.rcp}"><button class="btn g s" style="margin-top:6px" onclick="readTxn();TX.rcp='';drawTxn('${sid}')">إزالة صورة الوصل</button>`:''}
- <label>${TX.rcp?'استبدال صورة الوصل':'إرفاق صورة الوصل'}</label><input type="file" accept="image/*" onchange="pickTxn(this,'rcp','${sid}')">
+ <label>${TX.rcp?'استبدال صورة الوصل':'إرفاق صورة الوصل (كاميرا أو استوديو)'}</label><input type="file" accept="image/*" onchange="pickTxn(this,'rcp','${sid}')">
  <h3 style="margin-top:12px">🔔 صورة الإشعار</h3>${TX.ntf?`<img class="rc" src="${TX.ntf}"><button class="btn g s" style="margin-top:6px" onclick="readTxn();TX.ntf='';drawTxn('${sid}')">إزالة صورة الإشعار</button>`:''}
- <label>${TX.ntf?'استبدال صورة الإشعار':'إرفاق صورة الإشعار'}</label><input type="file" accept="image/*" onchange="pickTxn(this,'ntf','${sid}')">
+ <label>${TX.ntf?'استبدال صورة الإشعار':'إرفاق صورة الإشعار (كاميرا أو استوديو)'}</label><input type="file" accept="image/*" onchange="pickTxn(this,'ntf','${sid}')">
  <button class="btn" style="margin-top:10px" onclick="saveTxn('${sid}')">حفظ</button>`)}
 async function pickTxn(el,k,sid){const f=el.files[0];if(!f)return;readTxn();TX[k]=await shrink(f);drawTxn(sid)}
-async function saveTxn(sid){readTxn();const a=N(TX.amt);if(a<=0){alert('اكتب المبلغ');return}
+async function saveTxn(sid){readTxn();const a=N(TX.amt);if(!a){alert('اكتب المبلغ بالسالب أو الموجب');return}
  const s=D.suppliers.find(x=>x.id===sid);s.txns=s.txns||[];
- const t={id:uid(),kind:TX.kind,amt:a,date:TX.date||today(),due:TX.kind==='due'?(TX.due||''):'',note:(TX.note||'').trim(),rcp:'',ntf:''};
+ const t={id:uid(),amt:a,date:TX.date||today(),due:TX.due||'',note:(TX.note||'').trim(),rcp:'',ntf:'',by:CU?CU.u:''};
  if(TX.rcp){t.rcp=uid();await imgPut(t.rcp,TX.rcp)}
  if(TX.ntf){t.ntf=uid();await imgPut(t.ntf,TX.ntf)}
  s.txns.push(t);save();supView(sid)}
 async function txnView(sid,tid){const s=D.suppliers.find(x=>x.id===sid),t=(s.txns||[]).find(x=>x.id===tid);if(!t)return;
- const rcp=t.rcp?await imgGet(t.rcp):null,ntf=t.ntf?await imgGet(t.ntf):null;
- sheet(`<h3>${TXK[t.kind]||'💵 دفعة'} · ${fm(t.amt)}</h3><div class="sm">${fd(t.date)}${t.due?' · سداد: '+fd(t.due):''}${t.note?' · '+esc(t.note):''}</div>
+ const rcp=t.rcp?await imgGet(t.rcp):null,ntf=t.ntf?await imgGet(t.ntf):null,a=N(t.amt);
+ sheet(`<h3>${a<0?'📜 دين علينا':'💵 رصيد لنا'} · ${fm(Math.abs(a))}</h3><div class="sm">${fd(t.date)}${t.due?' · سداد: '+fd(t.due):''}${t.note?' · '+esc(t.note):''}${t.by?' · سجّلها: '+esc(t.by):''}</div>
  <h3 style="margin-top:10px">🧾 الوصل</h3>${rcp?`<img class="rc" src="${rcp}">`:'<div class="sm">بدون صورة وصل</div>'}
  <h3 style="margin-top:10px">🔔 الإشعار</h3>${ntf?`<img class="rc" src="${ntf}">`:'<div class="sm">بدون صورة إشعار</div>'}
  <button class="btn r" style="margin-top:10px" onclick="delTxn('${sid}','${tid}')">حذف الحركة</button>`)}
@@ -577,7 +620,7 @@ function rStats(){const ks=periods(per),m={};ks.forEach(k=>m[k]={s:0,p:0,n:0,rem
  <div class="card"><div class="sm">الأرباح</div><div class="big" style="color:#2e8b57">${fm(cur.p)}</div></div>
  <div class="card"><div class="sm">ديون جديدة بالفترة</div><div class="big" style="color:#c0392b">${fm(cur.rem)}</div></div>
  <div class="card"><div class="sm">إجمالي الديون المتبقية</div><div class="big" style="color:#c0392b">${fm(totalDebts())}</div></div></div>
- <div class="card it" style="margin-top:8px"><span>ديون علينا للمحلات</span><b>${fm(totalSupDebts())}</b></div>
+ <div class="card it" style="margin-top:8px"><span>ديون علينا للتجار</span><b>${fm(totalSupDebts())}</b></div>
  ${tl.length?`<h3 style="color:#b8336a">الأكثر مبيعاً</h3><div class="card">${tl.map(([n,q])=>`<div class="it"><span>${esc(n)}</span><b>${q}</b></div>`).join('')}</div>`:''}
  <h3 style="color:#b8336a">السجل</h3>${ks.filter(k=>m[k].n>0||m[k].s!==0||m[k].p!==0||m[k].rem!==0).map(k=>`<div class="card"><div class="it"><b>${lbl(k,per)}</b><span>${fm(m[k].s)}</span></div><div class="bar" style="width:${m[k].s/mx*100}%"></div><div class="it sm"><span>ربح ${fm(m[k].p)}</span><span>دين جديد ${fm(m[k].rem)}</span></div></div>`).join('')||'<div class="empty">لا يوجد حركة بعد — السجل بيبدأ من أول يوم فيه نشاط</div>'}</div>`}
 // init
