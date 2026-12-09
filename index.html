@@ -133,7 +133,7 @@ function bkSnap(why){try{const arr=JSON.parse(localStorage.getItem('amani_bks')|
 function bkCount(o){return (o.products||[]).length+(o.sales||[]).length+(o.debts||[]).length+(o.suppliers||[]).length}
 async function bkPush(){if(!syCode())return;try{await rtPut('backups/bk_'+Date.now(),D);const m=await (await fetch(rtUrl('backups')+'?shallow=true')).json()||{};const ks=Object.keys(m).sort().reverse();for(const old of ks.slice(10))rtDel('backups/'+old)}catch(e){}}
 async function bkRemote(){if(!syCode())return[];try{const m=await (await fetch(rtUrl('backups')+'?shallow=true')).json()||{};return Object.keys(m).sort().reverse().map(k=>({id:k,ts:+k.slice(3)||0}))}catch(e){return[]}}
-async function bkRestoreRemote(id){if(!confirm('استرجاع هالنسخة؟ بتستبدل البيانات الحالية على كل الأجهزة بعد المزامنة.'))return;try{const g=await rtGet('backups/'+id);const o=g.data;if(!o){alert('النسخة غير موجودة');return}bkSnap('قبل استرجاع');D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},o);save();alert('تم الاسترجاع');closeSheet();go('home')}catch(e){alert('فشل الاسترجاع')}}
+async function bkRestoreRemote(id){if(!confirm('استرجاع هالنسخة؟ بتستبدل البيانات الحالية على كل الأجهزة بعد المزامنة.'))return;try{const g=await rtGet('backups/'+id);const o=g.data;if(!o){alert('النسخة غير موجودة');return}bkSnap('قبل استرجاع');D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},normD(o));save();alert('تم الاسترجاع');closeSheet();go('home')}catch(e){alert('فشل الاسترجاع')}}
 function bkRestoreLocal(i){const arr=JSON.parse(localStorage.getItem('amani_bks')||'[]');const b=arr[i];if(!b)return;if(!confirm('استرجاع هالنسخة؟ بتستبدل البيانات الحالية.'))return;D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},JSON.parse(JSON.stringify(b.data)));save();alert('تم الاسترجاع');closeSheet();go('home')}
 async function bkNow(){if(!syCode()){codeSheet();return}bkSnap('يدوي');await bkPush();alert('تم حفظ نسخة احتياطية');rSettings()}
 async function bkView(){const rem=await bkRemote();const loc=JSON.parse(localStorage.getItem('amani_bks')||'[]');
@@ -146,7 +146,8 @@ function syMerge(a,b){ // a=local, b=remote ; union by id, newer snapshot wins o
  const um=new Map();(ol.users||[]).forEach(x=>um.set(x.u,x));(nw.users||[]).forEach(x=>um.set(x.u,x));out.users=[...um.values()];
  out.pw=nw.pw;out.sq=nw.sq;out.sa=nw.sa;
  out.seq=Math.max(a.seq||1,b.seq||1);return out}
-function syAdopt(o){D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},o);localStorage.setItem(KEY,JSON.stringify(D));if(window.Native){try{Native.sync(JSON.stringify(D))}catch(e){}}}
+function normD(o){(o.sales||[]).forEach(x=>{x.items=x.items||[];x.trFlags=x.trFlags||[]});(o.debts||[]).forEach(x=>{x.pays=x.pays||[]});(o.suppliers||[]).forEach(x=>{x.wanted=x.wanted||[];x.orders=x.orders||[];x.orders.forEach(od=>{od.pays=od.pays||[];od.items=od.items||[]})});return o}
+function syAdopt(o){D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},normD(o));localStorage.setItem(KEY,JSON.stringify(D));if(window.Native){try{Native.sync(JSON.stringify(D))}catch(e){}}}
 async function syncNow(inter){
  if(syBusy)return;
  if(!syCode()){syStat('☁️ أدخل كود المتجر لتفعيل المزامنة');syBanner();return}
@@ -329,7 +330,7 @@ function saleView(id){const s=D.sales.find(x=>x.id===id);if(!s)return;
  <button class="btn r" onclick="delSale('${s.id}')">حذف العملية (يرجّع المخزون)</button>`)}
 function delSale(id){if(!confirm('حذف العملية وإرجاع المخزون؟'))return;const s=D.sales.find(x=>x.id===id);s.items.forEach(i=>{const p=pById(i.pid);if(p)p.stock+=i.qty});D.sales=D.sales.filter(x=>x.id!==id);D.debts=D.debts.filter(d=>d.saleId!==id);save();closeSheet();rSales()}
 // debts (customers)
-const dPaid=d=>d.pays.reduce((s,p)=>s+p.amt,0),dLeft=d=>N(d.amount-dPaid(d));
+const dPaid=d=>(d.pays||[]).reduce((s,p)=>s+p.amt,0),dLeft=d=>N(d.amount-dPaid(d));
 const totalDebts=()=>N(D.debts.reduce((s,d)=>s+dLeft(d),0));
 function rDebts(){const L=D.debts.filter(d=>dLeft(d)>0).sort((a,b)=>a.due<b.due?-1:1),t=today();
  $('#main').innerHTML=`<div class="pg"><div class="card it"><span>إجمالي الديون لنا</span><span class="big">${fm(totalDebts())}</span></div>
@@ -337,7 +338,7 @@ function rDebts(){const L=D.debts.filter(d=>dLeft(d)>0).sort((a,b)=>a.due<b.due?
  ${L.map(d=>`<div class="card" onclick="debtView('${d.id}')"><div class="it"><b>${esc(d.name)}</b><b>${fm(dLeft(d))}</b></div><div class="sm">الموعد: ${d.due} ${d.due<t?'<span class="tag b">متأخر</span>':d.due===t?'<span class="tag w">اليوم</span>':''}</div></div>`).join('')||'<div class="empty">لا يوجد ديون 🎉</div>'}
  ${D.debts.some(d=>dLeft(d)<=0)?`<h3 style="color:#8a6a78">مسددة</h3>`+D.debts.filter(d=>dLeft(d)<=0).slice(-20).map(d=>`<div class="card sm">${esc(d.name)} · ${fm(d.amount)} ✓</div>`).join(''):''}</div>`}
 async function debtView(id){const d=D.debts.find(x=>x.id===id);
- const imgs=[];for(const p of d.pays)imgs.push(p.img?await imgGet(p.img):null);
+ d.pays=d.pays||[];const imgs=[];for(const p of d.pays)imgs.push(p.img?await imgGet(p.img):null);
  sheet(`<h3>${esc(d.name)}</h3><div class="card">الدين الأصلي: ${fm(d.amount)}<br>المتبقي: <b>${fm(dLeft(d))}</b><br>الموعد: ${d.due}</div>
  ${d.pays.map((p,k)=>`<div class="sm">دفعة ${fm(p.amt)} · ${p.date}</div>${imgs[k]?`<img class="rc" src="${imgs[k]}">`:''}`).join('')}
  <label>تسجيل دفعة</label><input id="pa" type="number" inputmode="decimal" value="${dLeft(d)}"><label>إشعار الدفع (تصوير كاميرا أو من الاستوديو — اختياري)</label><input id="pf" type="file" accept="image/*"><button class="btn gr" onclick="payDebt('${id}')">تسجيل الدفعة</button>
@@ -345,7 +346,7 @@ async function debtView(id){const d=D.debts.find(x=>x.id===id);
 async function payDebt(id){const d=D.debts.find(x=>x.id===id),a=N($('#pa').value);if(a<=0||a>dLeft(d)){alert('مبلغ غير صحيح');return}const f=$('#pf')&&$('#pf').files[0];let k='';if(f){k=uid();await imgPut(k,await shrink(f))}d.pays.push({amt:a,date:today(),img:k});save();closeSheet();rDebts()}
 // suppliers
 const trTxt=s=>[s.appType,...(s.trFlags||[])].filter(Boolean).join(' · ');
-const oTotal=o=>N(o.items.reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>N(o.pays.reduce((s,p)=>s+p.amt,0));
+const oTotal=o=>N((o.items||[]).reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>N((o.pays||[]).reduce((s,p)=>s+p.amt,0));
 const supOwed=s=>N(s.orders.reduce((t,o)=>t+oTotal(o)-oPaid(o),0));
 const totalSupDebts=()=>N(D.suppliers.reduce((t,s)=>t+supOwed(s),0));
 // due-soon notifications
