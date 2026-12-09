@@ -104,13 +104,25 @@ function rHome(){const owed=totalDebts(),sup=totalSupDebts(),dues=dueItems();
  <div class="tile" onclick="go('suppliers')"><span>🚚</span>محلات التوريد</div><div class="tile" onclick="go('stats')"><span>📊</span>الإحصائية</div>
  ${CU&&CU.role==='owner'?`<div class="tile" onclick="go('settings')" style="grid-column:span 2"><span>⚙️</span>الإعدادات</div>`:''}
  <div class="tile" onclick="go('debts')" style="grid-column:span 2"><span>💰</span>الديون المستحقة<div class="sm">لنا: ${fm(owed)} · علينا: ${fm(sup)}</div></div></div>
+ ${CU&&CU.role==='owner'&&wkDue()?`<div class="card" style="border-right:4px solid #b8336a"><b>🗄️ تذكير النسخ الاحتياطي (كل أسبوعين)</b><div class="sm" style="margin:4px 0">مرّ أكثر من أسبوعين بدون نسخة. نزّل ملف النسخة واحفظه بالدرايف، أو انسخ لقاعدة البيانات.</div><button class="btn s" onclick="bkExportWk()">⬇️ تنزيل نسخة (للدرايف)</button> <button class="btn g s" onclick="bkNowWk()">📦 نسخة بقاعدة البيانات</button></div>`:''}
  <div style="text-align:center"><button class="btn g s" onclick="backup()">نسخ احتياطي</button> <button class="btn g s" onclick="restoreSheet()">استرجاع</button></div>
  <div style="text-align:center;margin-top:10px"><button class="btn s" onclick="syBtn()">☁️ مزامنة الأجهزة</button><div class="sm" id="syst" style="margin-top:6px">${esc(window.syMsg||'')}</div></div>`}
 function sheet(h){$('#sh').innerHTML=`<div class="sheetbg" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div style="overflow:auto"><button class="btn g s" style="float:left;padding:4px 12px" onclick="closeSheet()">✕ إغلاق</button></div>${h}</div></div>`}
 function closeSheet(){$('#sh').innerHTML='';if(scanning&&scanTarget==='sheet')stopScan()}
-function backup(){const t=JSON.stringify(D);if(window.Native)Native.share(t);else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download='amani-backup-'+today()+'.json';a.click()}}
-function restoreSheet(){sheet(`<h3>استرجاع نسخة</h3><div class="sm">الصق نص النسخة الاحتياطية. سيستبدل البيانات الحالية (الصور غير مشمولة).</div><textarea id="rt" rows="6"></textarea><button class="btn" onclick="doRestore()">استرجاع</button>`)}
-function doRestore(){try{const o=JSON.parse($('#rt').value);if(!o.products)throw 0;if(!confirm('استبدال كل البيانات الحالية؟'))return;D=Object.assign({products:[],sales:[],debts:[],suppliers:[],needs:[],seq:1},o);save();closeSheet();go('home')}catch(e){alert('نص غير صالح')}}
+function backup(){const t=JSON.stringify(Object.assign({exportedAt:new Date().toISOString()},D));dl('amani-backup-'+today()+'.json',t)}
+function restoreSheet(){sheet(`<h3>استرجاع نسخة</h3><div class="sm">اختار ملف النسخة (amani-backup-*.json) من جهازك أو من الدرايف، أو الصق النص. بيستبدل البيانات الحالية — وقبل الاستبدال بينحفظ نسخة من البيانات الحالية تلقائياً.</div>
+<label>من ملف (التنزيلات / الدرايف)</label><input type="file" accept="application/json,.json" onchange="bkImport(this)">
+<label>أو الصق النص</label><textarea id="rt" rows="5"></textarea><button class="btn" onclick="doRestore()">استرجاع النص</button>`)}
+async function bkImport(el){const f=el.files[0];if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(e){alert('ملف غير صالح');return}
+ if(!o||!Array.isArray(o.products)){alert('ملف غير صالح');return}
+ if(!confirm('استيراد "'+f.name+'"؟ بتستبدل كل البيانات الحالية على هالجهاز وكل الأجهزة بعد المزامنة.'))return;
+ bkSnap('قبل استيراد ملف');try{await bkPush()}catch(e){}
+ D=Object.assign({products:[],sales:[],debts:[],suppliers:[],needs:[],seq:1},normD(o));save();alert('تم الاستيراد ✅');closeSheet();go('home')}
+function doRestore(){try{const o=JSON.parse($('#rt').value);if(!o.products)throw 0;if(!confirm('استبدال كل البيانات الحالية؟'))return;bkSnap('قبل استرجاع نص');D=Object.assign({products:[],sales:[],debts:[],suppliers:[],needs:[],seq:1},normD(o));save();closeSheet();go('home')}catch(e){alert('نص غير صالح')}}
+function wkDue(){try{return Date.now()-(+localStorage.getItem('amani_wkbk')||0)>14*864e5}catch(e){return false}}
+function bkExportWk(){backup();try{localStorage.setItem('amani_wkbk',Date.now())}catch(e){}render()}
+async function bkNowWk(){if(!syCode()){codeSheet();return}bkSnap('أسبوعي');await bkPush();try{localStorage.setItem('amani_wkbk',Date.now())}catch(e){}alert('انحفظت نسخة بقاعدة البيانات ✅');render()}
+async function wkAuto(){if(!(CU&&CU.role==='owner')||!syCode())return;try{if(Date.now()-(+localStorage.getItem('amani_wkbk2')||0)<=14*864e5)return;await bkPush();localStorage.setItem('amani_wkbk2',Date.now())}catch(e){}}
 
 // ===== مزامنة برمز المتجر (بدون حساب جوجل) =====
 const RTDB='https://alamani-app-default-rtdb.europe-west1.firebasedatabase.app';
@@ -430,9 +442,11 @@ function rSettings(){$('#main').innerHTML=`<div class="pg">
  <div class="sm" style="margin-bottom:6px">يمسح كل المنتجات والمبيعات والديون والمحلات من المتجر المشترك وكل الأجهزة (كلمة السر والمستخدمين وكود المتجر بيظلوا). قبل التصفير بينحفظ نسخة احتياطية تلقائياً.</div>
  <button class="btn r" onclick="resetStore()">تصفير بيانات المتجر</button></div>
 
- <div class="sm" style="margin-bottom:6px">نسخة تلقائية بتنحفظ قبل أي تحديث من المزامنة (على الجهاز وعلى المتجر المشترك).</div>
- <button class="btn g" onclick="bkNow()">نسخة احتياطية الآن</button>
- <button class="btn s" onclick="bkView()">عرض النسخ والاسترجاع</button></div></div>`}
+ <div class="sm" style="margin-bottom:6px">نسخ تلقائية: قبل أي تحديث من المزامنة + نسخة تلقائية كل أسبوعين من جهاز المالك (آخر ١٠ نسخ محفوظة بقاعدة البيانات). وكل أسبوعين بيذكّرك التطبيق تنزّل ملف نسخة وتحفظه بالدرايف.</div>
+ <button class="btn g" onclick="bkNow()">نسخة احتياطية الآن (قاعدة البيانات)</button>
+ <button class="btn s" onclick="bkView()">عرض النسخ والاسترجاع</button>
+ <button class="btn s" onclick="backup()">⬇️ تنزيل نسخة ملف — احفظها بالدرايف</button>
+ <button class="btn s" onclick="restoreSheet()">📤 استيراد نسخة من ملف</button></div></div>`}
 function addUser(){const u=$('#nu').value.trim(),p=$('#nup').value,r=$('#nur').value;
  if(!u){alert('اكتب اسم المستخدم');return}if(u==='المالك'||u.toLowerCase()==='amani'){alert('هذا الاسم محجوز للمالك');return}
  if(p.length<4){alert('كلمة السر قصيرة (٤ خانات على الأقل)');return}
@@ -629,5 +643,6 @@ try{const us=localStorage.getItem('amani_sess');if(us){CU=us==='1'?{u:'الما�
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(CU&&CU.role==='cashier')newSale();else render();
 scheduleDue();
+wkAuto();
 bioBtn();
 </script></body></html>
