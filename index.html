@@ -294,7 +294,7 @@ function rSales(){const L=D.sales.slice().sort((a,b)=>b.date<a.date?-1:1);
  <div class="sm">${s.items.map(i=>esc(i.name)+(i.qty>1?' ×'+i.qty:'')).join('، ')}</div>
  <div style="margin-top:4px"><span class="tag">${s.method==='cash'?'نقدي':esc(s.appType)}</span>${s.remaining>0?` <span class="tag b">متبقي ${fm(s.remaining)} على ${esc(s.debtor)}</span>`:''}</div></div>`).join('')||'<div class="empty">لا يوجد مبيعات بعد.</div>'}</div>`}
 function newSale(){cart=[];view='newsale';$('#ttl').textContent='بيع جديد';$('#fabw').innerHTML='';drawSale();setTimeout(()=>{scanTarget='page';startScan($('#sv'),onScan)},200)}
-function onScan(c){const p=pByCode(c);if(!p){stopScan();if(confirm('الباركود '+c+' غير موجود. إضافة منتج جديد؟')){view='products';render();prodForm(null,c)}else{startScan($('#sv'),onScan)}return}addCart(p)}
+function onScan(c){const p=pByCode(c);if(!p){stopScan();if(CU&&CU.role==='cashier'){alert('الباركود '+c+' غير موجود');if(view==='newsale')startScan($('#sv'),onScan);return}if(confirm('الباركود '+c+' غير موجود. إضافة منتج جديد؟')){view='products';render();prodForm(null,c)}else{startScan($('#sv'),onScan)}return}addCart(p)}
 function addCart(p){const x=cart.find(i=>i.pid===p.id);if(x)x.qty++;else cart.push({pid:p.id,name:p.name,qty:1,price:p.price,cost:p.cost});lastScanned=p.id;drawSale()}
 let lastScanned=null;
 function drawSale(){const tot=cart.reduce((s,i)=>s+i.qty*i.price,0);const p=lastScanned&&pById(lastScanned);
@@ -304,6 +304,7 @@ function drawSale(){const tot=cart.reduce((s,i)=>s+i.qty*i.price,0);const p=last
  <div class="sm">المخزون: ${p.stock} · باركود: ${esc(p.barcode)}${p.notes?' · '+esc(p.notes):''}</div></div>`:''}
  <h3 style="color:#b8336a;margin:12px 0 4px">السلة</h3>
  ${cart.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="cart.splice(${k},1);drawSale()">✕</button></div>
+ ${(()=>{const pp=pById(i.pid);return pp&&i.qty>pp.stock?'<div class="sm" style="color:#c0392b;font-weight:bold">⚠️ العدد أكبر من المتوفر بالمخزون ('+pp.stock+')</div>':''})()}
  <div class="row"><div><label>العدد</label><input type="number" inputmode="numeric" value="${i.qty}" onchange="cart[${k}].qty=Math.max(1,parseInt(this.value)||1);drawSale()"></div>
  <div><label>سعر القطعة</label><input type="number" inputmode="decimal" value="${i.price}" onchange="cart[${k}].price=N(this.value);drawSale()"></div></div></div>`).join('')||'<div class="empty">امسح باركود المنتج</div>'}
  <div class="card it"><span>المجموع</span><span class="big">${fm(tot)}</span></div>
