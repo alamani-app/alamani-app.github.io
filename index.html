@@ -187,7 +187,10 @@ async function syncNow(inter){
   for(let att=0;att<3&&!ok;att++){
    const g=await rtGet('data');const R=g.data,rt=(R&&R.ts)||0,lt=D.ts||0,base=syBase(),B=syBaseData();
    let payload=null,newBase=base,newState=null;
-   if(!R){D.ts=D.ts||Date.now();payload=D;newState=D;newBase=D.ts}
+   const rrz=(R&&R.rz)||0,brz=(B&&B.rz)||0,lrz=D.rz||0;
+   if(R&&rrz>brz&&rrz>lrz){bkSnap('قبل تصفير من المزامنة');await bkPush();syAdopt(R);newState=R;newBase=rt;pulled=true}
+   else if(R&&brz&&rrz<brz){D.ts=Date.now();payload=D;newState=D;newBase=D.ts}
+   else if(!R){D.ts=D.ts||Date.now();payload=D;newState=D;newBase=D.ts}
    else if(B&&lt<=base&&rt<=base){newBase=Math.max(rt,base)}
    else if(B&&lt<=base){if(bkCount(R)===0&&bkCount(D)>0&&!((R.rz||0)>(B.rz||0))){D.ts=Date.now();payload=D;newState=D;newBase=D.ts}else{bkSnap('قبل تحديث من المزامنة');await bkPush();syAdopt(R);newState=R;newBase=rt;pulled=true}}
    else if(B&&rt<=base){if(bkCount(D)===0&&bkCount(R)>0){syAdopt(R);newState=R;newBase=rt;pulled=true}else{payload=D;newState=D;newBase=lt}}
@@ -214,7 +217,7 @@ async function resetStore(){if(!syCode()){codeSheet();return}
  if(!confirm('⚠️ تصفير كامل: بيمسح منتجات ومبيعات وديون ومحلات المتجر من كل الأجهزة. كلمة السر والمستخدمين بيظلوا. متأكد؟'))return;
  if(!confirm('تأكيد أخير — ما في تراجع إلا باسترجاع نسخة احتياطية. بكمّل التصفير؟'))return;
  bkSnap('قبل التصفير');await bkPush();
- const empty={products:[],sales:[],debts:[],suppliers:[],needs:[],seq:1,ts:Date.now(),rz:Date.now(),pw:D.pw,sq:D.sq,sa:D.sa,users:D.users||[]};
+ const empty={products:[],sales:[],debts:[],suppliers:[],needs:[],barcodes:[],seq:1,ts:Date.now(),rz:Date.now(),pw:D.pw,sq:D.sq,sa:D.sa,users:D.users||[]};
  try{await rtPut('data',empty)}catch(e){alert('تعذر التصفير — تحقق من الإنترنت');return}
  syAdopt(empty);sySetBase(D,D.ts);alert('تم التصفير — كل الأجهزة بتتصفّر عند أول مزامنة');go('home')}
 // ===== دخول بالبصمة / الوجه =====
