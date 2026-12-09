@@ -75,9 +75,9 @@ function unlock(){const un=$('#un').value.trim(),pw=$('#pw').value;
  if(!un||un==='المالك'||un.toLowerCase()==='amani'){if(pw===curPw())return doLogin('Amani','owner')}
  else{const x=(D.users||[]).find(y=>y.u===un);if(x&&x.p===pw)return doLogin(x.u,x.role)}
  $('#err').textContent='بيانات الدخول غير صحيحة'}
-function doLogin(u,role){CU={u:u,role:role};try{sessionStorage.setItem('u',JSON.stringify(CU))}catch(e){}$('#lock').style.display='none';$('#pw').value='';$('#un').value='';enterApp()}
+function doLogin(u,role){CU={u:u,role:role};try{localStorage.setItem('amani_sess',JSON.stringify(CU))}catch(e){}$('#lock').style.display='none';$('#pw').value='';$('#un').value='';enterApp()}
 function enterApp(){$('#lo').style.display='';if(CU.role==='cashier')newSale();else go('home')}
-function logout(){stopScan();CU=null;try{sessionStorage.removeItem('u')}catch(e){}location.reload()}
+function logout(){stopScan();CU=null;try{localStorage.removeItem('amani_sess')}catch(e){}location.reload()}
 $('#pw')&&$('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});
 $('#un')&&$('#un').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});
 function forgot(){if(!D.sq||!D.sa){sheet('<h3>استرجاع كلمة السر</h3><div class="sm">لم يتم تعيين سؤال سري بعد. ادخل بكلمة السر الحالية ثم عيّن سؤالاً وجواباً من الإعدادات.</div>');return}
@@ -128,12 +128,37 @@ async function syToken(inter){
   setTimeout(()=>fin(null),inter?120000:8000)})}
 async function dapi(tok,url,opt){opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+tok},opt.headers||{});const r=await fetch(url,opt);if(r.status===401){localStorage.removeItem('amani_tok2');throw new Error('auth')}if(!r.ok)throw new Error('http'+r.status);return r}
 async function dFind(tok,name){const r=await dapi(tok,DAPI+'?spaces=drive&fields=files(id,name)&q='+encodeURIComponent("name='"+name+"' and trashed=false"));const j=await r.json();return j.files&&j.files[0]?j.files[0].id:null}
-async function dPut(tok,name,text,id){
+async function dPut(tok,name,text,id,parent){
  if(id){await dapi(tok,DUP+'/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:text});return id}
- const b='amb'+Date.now(),meta=JSON.stringify({name:name});
+ const b='amb'+Date.now(),meta=JSON.stringify(parent?{name:name,parents:[parent]}:{name:name});
  const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+meta+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+text+'\r\n--'+b+'--';
  const r=await dapi(tok,DUP+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:body});return (await r.json()).id}
 async function dGet(tok,id){return await (await dapi(tok,DAPI+'/'+id+'?alt=media')).text()}
+async function dList(tok,q){const r=await dapi(tok,DAPI+'?spaces=drive&fields=files(id,name,createdTime)&q='+encodeURIComponent(q));const j=await r.json();return j.files||[]}
+async function dMkFolder(tok,name){const r=await dapi(tok,DAPI,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,mimeType:'application/vnd.google-apps.folder'})});return (await r.json()).id}
+async function dDel(tok,id){await dapi(tok,DAPI+'/'+id,{method:'DELETE'})}
+// ===== backups =====
+function bkSnap(why){try{const arr=JSON.parse(localStorage.getItem('amani_bks')||'[]');arr.unshift({ts:Date.now(),why:why,data:JSON.parse(JSON.stringify(D))});while(arr.length>5)arr.pop();localStorage.setItem('amani_bks',JSON.stringify(arr))}catch(e){}}
+function bkCount(o){return (o.products||[]).length+(o.sales||[]).length+(o.debts||[]).length+(o.suppliers||[]).length}
+async function bkPush(tok){try{
+ let f=localStorage.getItem('amani_bkf');
+ if(!f){const l=await dList(tok,"name='amani_backups' and mimeType='application/vnd.google-apps.folder' and trashed=false");f=l.length?l[0].id:await dMkFolder(tok,'amani_backups');localStorage.setItem('amani_bkf',f)}
+ await dPut(tok,'backup_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',JSON.stringify(D),null,f);
+ const all=await dList(tok,"'"+f+"' in parents and trashed=false");
+ all.sort((a,b)=>a.createdTime<b.createdTime?1:-1);
+ for(let i=10;i<all.length;i++)await dDel(tok,all[i].id)
+}catch(e){}}
+async function bkRemote(){const tok=await syToken(true);if(!tok){alert('فعّل المزامنة أولاً من زر مزامنة جوجل درايف');return null}
+ let f=localStorage.getItem('amani_bkf');
+ if(!f){const l=await dList(tok,"name='amani_backups' and mimeType='application/vnd.google-apps.folder' and trashed=false");if(!l.length)return {tok:tok,list:[]};f=l[0].id;localStorage.setItem('amani_bkf',f)}
+ return {tok:tok,list:await dList(tok,"'"+f+"' in parents and trashed=false")}}
+async function bkRestoreRemote(id){if(!confirm('استرجاع هالنسخة؟ بتستبدل البيانات الحالية على كل الأجهزة بعد المزامنة.'))return;const tok=await syToken(true);if(!tok)return;try{const o=JSON.parse(await dGet(tok,id));bkSnap('قبل استرجاع');D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},o);save();alert('تم الاسترجاع');closeSheet();go('home')}catch(e){alert('فشل الاسترجاع')}}
+function bkRestoreLocal(i){const arr=JSON.parse(localStorage.getItem('amani_bks')||'[]');const b=arr[i];if(!b)return;if(!confirm('استرجاع هالنسخة؟ بتستبدل البيانات الحالية.'))return;D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},JSON.parse(JSON.stringify(b.data)));save();alert('تم الاسترجاع');closeSheet();go('home')}
+async function bkNow(){const tok=await syToken(true);if(!tok){alert('فعّل المزامنة أولاً من زر مزامنة جوجل درايف');return}bkSnap('يدوي');await bkPush(tok);alert('تم حفظ نسخة احتياطية');rSettings()}
+async function bkView(){const h=await bkRemote();if(!h)return;const rem=h.list.sort((a,b)=>a.createdTime<b.createdTime?1:-1);const loc=JSON.parse(localStorage.getItem('amani_bks')||'[]');
+ sheet(`<h3>🛟 النسخ الاحتياطية</h3><div class="sm">نسخة تلقائية بتنحفظ قبل أي تحديث من المزامنة. الاسترجاع بيستبدل البيانات الحالية.</div>
+ <h4>على جوجل درايف</h4>${rem.map(f=>`<div class="it" style="padding:4px 0"><span class="sm">${esc(f.name.replace('backup_','').replace('.json','').replace('T',' ').slice(0,16))}</span><button class="btn s" onclick="bkRestoreRemote('${f.id}')">استرجاع</button></div>`).join('')||'<div class="sm">لا نسخ بعد.</div>'}
+ <h4>على هذا الجهاز</h4>${loc.map((b,i)=>`<div class="it" style="padding:4px 0"><span class="sm">${new Date(b.ts).toLocaleString('ar')} · ${esc(b.why||'')} · ${bkCount(b.data)} سجل</span><button class="btn s" onclick="bkRestoreLocal(${i})">استرجاع</button></div>`).join('')||'<div class="sm">لا نسخ بعد.</div>'}`)}
 function syMerge(a,b){ // a=local, b=remote ; union by id, newer snapshot wins on same id
  const out=Object.assign({},a),an=(a.ts||0)>=(b.ts||0);
  ['products','sales','debts','suppliers'].forEach(k=>{const m=new Map();(an?(b[k]||[]):(a[k]||[])).forEach(x=>m.set(x.id,x));(an?(a[k]||[]):(b[k]||[])).forEach(x=>m.set(x.id,x));out[k]=[...m.values()]});
@@ -149,9 +174,9 @@ async function syncNow(inter){
   if(!id){D.ts=D.ts||Date.now();await dPut(tok,'amani.json',JSON.stringify(D),null);localStorage.setItem('amani_base',D.ts);pushed=true}
   else{
    const R=JSON.parse(await dGet(tok,id)),rt=R.ts||0,lt=D.ts||0,base=syBase();
-   if(rt>base&&lt<=base){syAdopt(R);localStorage.setItem('amani_base',rt);pulled=true}
-   else if(rt>base&&lt>base&&rt!==lt){const M=syMerge(D,R);M.ts=Date.now();syAdopt(M);await dPut(tok,'amani.json',JSON.stringify(M),id);localStorage.setItem('amani_base',M.ts);pulled=true;pushed=true}
-   else if(lt>rt){await dPut(tok,'amani.json',JSON.stringify(D),id);localStorage.setItem('amani_base',lt);pushed=true}
+   if(rt>base&&lt<=base){bkSnap('قبل تحديث من المزامنة');await bkPush(tok);syAdopt(R);localStorage.setItem('amani_base',rt);pulled=true}
+   else if(rt>base&&lt>base&&rt!==lt){bkSnap('قبل دمج');await bkPush(tok);const M=syMerge(D,R);M.ts=Date.now();syAdopt(M);await dPut(tok,'amani.json',JSON.stringify(M),id);localStorage.setItem('amani_base',M.ts);pulled=true;pushed=true}
+   else if(lt>rt){if(bkCount(D)===0&&bkCount(R)>0){syAdopt(R);localStorage.setItem('amani_base',rt);pulled=true}else{await dPut(tok,'amani.json',JSON.stringify(D),id);localStorage.setItem('amani_base',lt);pushed=true}}
    else localStorage.setItem('amani_base',Math.max(rt,base));
   }
   await syFlushImg(tok);
@@ -179,7 +204,7 @@ async function syBtn(){
  }
  syncNow(true)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(localStorage.getItem('amani_ok2')||isNat()))syncNow(false)});
-setInterval(()=>{if(!document.hidden&&(localStorage.getItem('amani_ok2')||isNat())&&!$('#sh').innerHTML)syncNow(false)},90000);
+setInterval(()=>{if(!document.hidden&&(localStorage.getItem('amani_ok2')||isNat())&&!$('#sh').innerHTML)syncNow(false)},60000);
 setTimeout(()=>{if(localStorage.getItem('amani_ok2')||isNat())syncNow(false)},1500);
 // invoices & exports
 const csvq=s=>{s=String(s==null?'':s);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
@@ -358,7 +383,11 @@ function rSettings(){$('#main').innerHTML=`<div class="pg">
  <label>اسم المستخدم</label><input id="nu" placeholder="مثال: أحمد">
  <label>كلمة السر</label><input id="nup" type="password">
  <label>الدور</label><select id="nur"><option value="cashier">كاشير · بيع فقط</option><option value="admin">أدمن · تحكم كامل</option></select>
- <button class="btn g" onclick="addUser()">إضافة مستخدم</button></div></div>`}
+ <button class="btn g" onclick="addUser()">إضافة مستخدم</button></div>
+ <div class="card"><h3 style="margin-top:0">🛟 النسخ الاحتياطية</h3>
+ <div class="sm" style="margin-bottom:6px">نسخة تلقائية بتنحفظ قبل أي تحديث من المزامنة (على الجهاز وعلى الدرايف).</div>
+ <button class="btn g" onclick="bkNow()">نسخة احتياطية الآن</button>
+ <button class="btn s" onclick="bkView()">عرض النسخ والاسترجاع</button></div></div>`}
 function addUser(){const u=$('#nu').value.trim(),p=$('#nup').value,r=$('#nur').value;
  if(!u){alert('اكتب اسم المستخدم');return}if(u==='المالك'||u.toLowerCase()==='amani'){alert('هذا الاسم محجوز للمالك');return}
  if(p.length<4){alert('كلمة السر قصيرة (٤ خانات على الأقل)');return}
@@ -453,7 +482,7 @@ function rStats(){const ks=periods(per),m={};ks.forEach(k=>m[k]={s:0,p:0,n:0,rem
  <h3 style="color:#b8336a">السجل</h3>${ks.map(k=>`<div class="card"><div class="it"><b>${lbl(k,per)}</b><span>${fm(m[k].s)}</span></div><div class="bar" style="width:${m[k].s/mx*100}%"></div><div class="it sm"><span>ربح ${fm(m[k].p)}</span><span>دين جديد ${fm(m[k].rem)}</span></div></div>`).join('')}</div>`}
 // init
 load();if(!D.users)D.users=[];
-try{const us=sessionStorage.getItem('u');if(us){CU=us==='1'?{u:'المالك',role:'owner'}:JSON.parse(us);if(CU){$('#lock').style.display='none';$('#lo').style.display=''}}}catch(e){}
+try{const us=localStorage.getItem('amani_sess');if(us){CU=us==='1'?{u:'المالك',role:'owner'}:JSON.parse(us);if(CU){$('#lock').style.display='none';$('#lo').style.display=''}}}catch(e){}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(CU&&CU.role==='cashier')newSale();else render();
 scheduleDue();
