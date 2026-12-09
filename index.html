@@ -295,17 +295,24 @@ function rSales(){const L=D.sales.slice().sort((a,b)=>b.date<a.date?-1:1);
  <div style="margin-top:4px"><span class="tag">${s.method==='cash'?'نقدي':esc(s.appType)}</span>${s.remaining>0?` <span class="tag b">متبقي ${fm(s.remaining)} على ${esc(s.debtor)}</span>`:''}</div></div>`).join('')||'<div class="empty">لا يوجد مبيعات بعد.</div>'}</div>`}
 function newSale(){cart=[];view='newsale';$('#ttl').textContent='بيع جديد';$('#fabw').innerHTML='';drawSale();setTimeout(()=>{scanTarget='page';startScan($('#sv'),onScan)},200)}
 function onScan(c){const p=pByCode(c);if(!p){stopScan();if(CU&&CU.role==='cashier'){alert('الباركود '+c+' غير موجود');if(view==='newsale')startScan($('#sv'),onScan);return}if(confirm('الباركود '+c+' غير موجود. إضافة منتج جديد؟')){view='products';render();prodForm(null,c)}else{startScan($('#sv'),onScan)}return}addCart(p)}
-function addCart(p){const x=cart.find(i=>i.pid===p.id);if(x)x.qty++;else cart.push({pid:p.id,name:p.name,qty:1,price:p.price,cost:p.cost});lastScanned=p.id;drawSale()}
+let cartWarn='';
+function addCart(p){const x=cart.find(i=>i.pid===p.id),cur=x?x.qty:0;
+ if(p.stock!=null&&cur+1>p.stock){cartWarn='⚠️ "'+p.name+'": المتوفر بالمخزون '+p.stock+' فقط';lastScanned=p.id;drawSale();return}
+ cartWarn='';if(x)x.qty++;else cart.push({pid:p.id,name:p.name,qty:1,price:p.price,cost:p.cost});lastScanned=p.id;drawSale()}
+function cartQty(k,v){const i=cart[k];if(!i)return;const p=pById(i.pid);let q=Math.max(1,parseInt(v)||1);
+ if(p&&p.stock!=null&&q>p.stock){cartWarn='⚠️ "'+i.name+'": المتوفر بالمخزون '+p.stock+' فقط';if(p.stock<1){cart.splice(k,1);drawSale();return}q=p.stock}
+ else cartWarn='';
+ i.qty=q;drawSale()}
 let lastScanned=null;
 function drawSale(){const tot=cart.reduce((s,i)=>s+i.qty*i.price,0);const p=lastScanned&&pById(lastScanned);
  $('#main').innerHTML=`<div class="pg"><div class="scan"><video id="sv" playsinline muted></video></div>
  <div class="row"><input id="mc" placeholder="أو اكتب الباركود / اسم المنتج" style="flex:3"><button class="btn g s" style="flex:1" onclick="manual()">إضافة</button></div>
  ${p?`<div class="card" style="margin-top:8px;border:2px solid #b8336a"><b>${esc(p.name)}</b><div class="row" style="margin-top:4px"><div>سعر البيع: <b>${fm(p.price)}</b></div><div>آخر سعر بيع: <b>${p.lastPrice!=null?fm(p.lastPrice):'—'}</b></div></div>
  <div class="sm">المخزون: ${p.stock} · باركود: ${esc(p.barcode)}${p.notes?' · '+esc(p.notes):''}</div></div>`:''}
- <h3 style="color:#b8336a;margin:12px 0 4px">السلة</h3>
+ <h3 style="color:#b8336a;margin:12px 0 4px">السلة</h3>${cartWarn?`<div class="sm" style="color:#c0392b;font-weight:bold;margin:2px 2px 6px">${esc(cartWarn)}</div>`:''}
  ${cart.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="cart.splice(${k},1);drawSale()">✕</button></div>
  ${(()=>{const pp=pById(i.pid);return pp&&i.qty>pp.stock?'<div class="sm" style="color:#c0392b;font-weight:bold">⚠️ العدد أكبر من المتوفر بالمخزون ('+pp.stock+')</div>':''})()}
- <div class="row"><div><label>العدد</label><input type="number" inputmode="numeric" value="${i.qty}" onchange="cart[${k}].qty=Math.max(1,parseInt(this.value)||1);drawSale()"></div>
+ <div class="row"><div><label>العدد</label><input type="number" inputmode="numeric" value="${i.qty}" onchange="cartQty(${k},this.value)"></div>
  <div><label>سعر القطعة</label><input type="number" inputmode="decimal" value="${i.price}" onchange="cart[${k}].price=N(this.value);drawSale()"></div></div></div>`).join('')||'<div class="empty">امسح باركود المنتج</div>'}
  <div class="card it"><span>المجموع</span><span class="big">${fm(tot)}</span></div>
  <button class="btn gr" onclick="payForm()" ${cart.length?'':'disabled'}>إتمام البيع</button></div>`;
@@ -326,7 +333,9 @@ function payForm(){stopScan();const tot=N(cart.reduce((s,i)=>s+i.qty*i.price,0))
  <div class="card it" style="margin-top:8px"><span>الإجمالي النهائي بعد الخصم</span><b id="ft" class="big">${fm(tot)}</b></div>
  <button class="btn gr" onclick="finishSale(${tot})">تأكيد البيع</button>`)}
 function remCalc(t){const r=N(finTotal(t)-(+$('#pd').value||0));$('#rm').textContent=r>0?'نعم: '+fm(r):(r<0?'مدفوع زيادة!':'لا');$('#db').style.display=r>0?'block':'none'}
-function finishSale(tot){const m=$('#m').value,disc=discAmt(tot),ft=finTotal(tot),pd=N($('#pd').value),rem=N(ft-pd);
+function finishSale(tot){const over=cart.filter(i=>{const p=pById(i.pid);return p&&p.stock!=null&&i.qty>p.stock});
+ if(over.length){over.forEach(i=>{const p=pById(i.pid);if(p.stock<1){cart=cart.filter(x=>x!==i)}else i.qty=p.stock});cartWarn='⚠️ تم تعديل العدد للمتوفر بالمخزون فقط — راجع السلة وأكّد من جديد';alert('الكمية المطلوبة أكبر من المتوفر بالمخزون. عدّلنا العدد تلقائياً.');closeSheet();drawSale();return}
+ const m=$('#m').value,disc=discAmt(tot),ft=finTotal(tot),pd=N($('#pd').value),rem=N(ft-pd);
  if(pd<0||rem<0){alert('المبلغ المدفوع غير صحيح');return}
  let dn='',dd='';if(rem>0){dn=$('#dn').value.trim();dd=$('#dd').value;if(!dn){alert('اكتب اسم صاحب الدين');return}if(!dd){alert('اختر موعد السداد');return}}
  const s={id:uid(),date:new Date().toISOString(),items:cart.map(i=>({...i})),sub:tot,by:CU?CU.u:'',disc:disc,total:ft,method:m,appType:m==='app'?$('#at').value:'',ref:m==='app'?$('#rf').value.trim():'',paid:pd,remaining:rem,debtor:dn};
