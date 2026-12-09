@@ -104,7 +104,9 @@ function rHome(){const owed=totalDebts(),sup=totalSupDebts(),dues=dueItems();
  <div class="tile" onclick="go('suppliers')"><span>🚚</span>محلات التوريد</div><div class="tile" onclick="go('stats')"><span>📊</span>الإحصائية</div>
  <div class="tile" onclick="go('needs')" style="grid-column:span 2"><span>🛍️</span>نواقص المحل (للشراء)</div>
  ${CU&&CU.role==='owner'?`<div class="tile" onclick="go('settings')" style="grid-column:span 2"><span>⚙️</span>الإعدادات</div>`:''}
- <div class="tile" onclick="go('debts')" style="grid-column:span 2"><span>💰</span>الديون المستحقة<div class="sm">لنا: ${fm(owed)} · علينا: ${fm(sup)}</div></div></div>
+ <div style="grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+ <div class="tile" onclick="go('debts')" style="border:2px solid #27ae60;padding:14px 8px"><div style="font-size:15px;font-weight:700;color:#27ae60">💰 لنا</div><div style="font-size:12px;color:#888">ديون عالناس</div><div style="font-size:26px;font-weight:800;margin-top:4px">${fm(owed)} ₪</div></div>
+ <div class="tile" onclick="go('suppliers')" style="border:2px solid #c0392b;padding:14px 8px"><div style="font-size:15px;font-weight:700;color:#c0392b">🚚 علينا</div><div style="font-size:12px;color:#888">ديون لمحلات التوريد</div><div style="font-size:26px;font-weight:800;margin-top:4px">${fm(sup)} ₪</div></div></div></div>
  ${CU&&CU.role==='owner'&&wkDue()?`<div class="card" style="border-right:4px solid #b8336a"><b>🗄️ تذكير النسخ الاحتياطي (كل أسبوعين)</b><div class="sm" style="margin:4px 0">مرّ أكثر من أسبوعين بدون نسخة. نزّل ملف النسخة واحفظه بالدرايف، أو انسخ لقاعدة البيانات.</div><button class="btn s" onclick="bkExportWk()">⬇️ تنزيل نسخة (للدرايف)</button> <button class="btn g s" onclick="bkNowWk()">📦 نسخة بقاعدة البيانات</button></div>`:''}
  <div style="text-align:center"><button class="btn g s" onclick="backup()">نسخ احتياطي</button> <button class="btn g s" onclick="restoreSheet()">استرجاع</button></div>
  <div style="text-align:center;margin-top:10px"><button class="btn s" onclick="syBtn()">☁️ مزامنة الأجهزة</button><div class="sm" id="syst" style="margin-top:6px">${esc(window.syMsg||'')}</div></div>`}
