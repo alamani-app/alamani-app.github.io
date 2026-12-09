@@ -436,11 +436,19 @@ function delUser(i){const x=(D.users||[])[i];if(!x)return;if(!confirm('حذف ا
 function changePw(){if($('#opw').value!==curPw()){alert('كلمة السر الحالية غير صحيحة');return}const a=$('#npw1').value,b=$('#npw2').value;if(a.length<4){alert('كلمة السر قصيرة (٤ خانات على الأقل)');return}if(a!==b){alert('غير متطابقتين');return}D.pw=a;save();alert('تم تغيير كلمة السر');go('home')}
 function saveQA(){const q=$('#sq').value.trim(),a=$('#sa').value.trim();if(!q||!a){alert('اكتب السؤال والجواب');return}D.sq=q;D.sa=a;save();alert('تم حفظ سؤال الاسترجاع');go('home')}
 function delNeed(id){const x=(D.needs||[]).find(y=>y.id===id);if(!x)return;if(!confirm('حذف "'+x.name+'" من الاحتياجات؟'))return;D.needs=(D.needs||[]).filter(y=>y.id!==id);save();rSuppliers()}
-function addNeed(){const v=$('#nd').value.trim();if(!v)return;D.needs=D.needs||[];D.needs.push({id:uid(),name:v});save();rSuppliers()}
+function needAddName(v){v=String(v||'').trim();if(!v)return false;D.needs=D.needs||[];
+ if(D.needs.some(x=>normName(x.name)===normName(v))){alert('"'+v+'" موجود أصلاً بالاحتياجات');return false}
+ D.needs.push({id:uid(),name:v});save();return true}
+function addNeed(){const v=$('#nd').value.trim();if(needAddName(v))rSuppliers()}
+function needScan(){scanTarget='sheet';
+ sheet(`<h3>📷 مسح باركود الغرض</h3><div id="scw"><div class="scan"><video id="sv" playsinline muted></video></div><div class="sm" id="scmsg" style="text-align:center;margin-top:4px">امسح باركود المنتج</div></div>`);
+ startScan($('#sv'),c=>{stopScan();const p=pByCode(c);
+  if(p){closeSheet();if(needAddName(p.name))rSuppliers()}
+  else{sheet(`<h3>باركود غير موجود بالمخزون</h3><div class="sm">الباركود: <b dir="ltr">${esc(c)}</b></div><label>اكتب اسم الغرض ليضاف للاحتياجات</label><input id="nbn"><button class="btn" onclick="if(needAddName($('#nbn').value)){closeSheet();rSuppliers()}">إضافة للاحتياجات</button>`)}})}
 function rSuppliers(){$('#main').innerHTML=`<div class="pg"><div class="card it"><span>إجمالي الديون علينا</span><span class="big">${fm(totalSupDebts())}</span></div>
  <div class="card"><h3 style="margin-top:0">🛍️ احتياجات للشراء</h3>
  <div>${(D.needs||[]).map(x=>`<span class="chip" onclick="delNeed('${x.id}')">${esc(x.name)} ✕</span>`).join('')||'<span class="sm">لا يوجد احتياجات</span>'}</div>
- <div class="row" style="margin-top:6px"><input id="nd" placeholder="غرض مطلوب شراؤه" style="flex:3"><button class="btn g s" style="flex:1" onclick="addNeed()">إضافة</button></div>
+ <div class="row" style="margin-top:6px"><input id="nd" placeholder="غرض مطلوب شراؤه" style="flex:3"><button class="btn g s" style="flex:1" onclick="addNeed()">إضافة</button><button class="btn o s" style="flex:1" onclick="needScan()">📷 مسح</button></div>
  <div class="sm" style="margin-top:4px">أي غرض بينشتري بأي طلبية بينحذف تلقائياً من هون ومن "المطلوب" عند المحل.</div></div>
  ${D.suppliers.map(s=>`<div class="card" onclick="supView('${s.id}')"><div class="it"><b>${esc(s.name)}</b>${supOwed(s)>0?`<span class="tag b">علينا ${fm(supOwed(s))}</span>`:'<span class="tag">لا دين</span>'}</div><div class="sm">${esc(s.phone)} · ${(s.orders||[]).length} طلبية</div></div>`).join('')||'<div class="empty">لا يوجد محلات. اضغط + لإضافة محل.</div>'}</div>`;
  $('#fabw').innerHTML=`<button class="fab" onclick="supForm()">+ محل</button>`}
