@@ -65,9 +65,9 @@ function load(){let r=localStorage.getItem(KEY);if(!r&&window.Native){try{r=Nati
 function save(){D.ts=Date.now();const j=JSON.stringify(D);localStorage.setItem(KEY,j);if(window.Native){try{Native.sync(j)}catch(e){}}if(window.syQ)syQ();scheduleDue()}
 // images in IndexedDB
 let idb;function db(){return idb||(idb=new Promise((ok,no)=>{const r=indexedDB.open('amani_img',1);r.onupgradeneeded=()=>r.result.createObjectStore('i');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}))}
-async function imgPut(k,v){const d=await db();await new Promise(ok=>{const t=d.transaction('i','readwrite');t.objectStore('i').put(v,k);t.oncomplete=ok});if(window.syImgQ)syImgQ(k,v)}
-async function imgGet(k){const d=await db();const v=await new Promise(ok=>{const r=d.transaction('i').objectStore('i').get(k);r.onsuccess=()=>ok(r.result)});if(v||!window.syImgGet)return v;return await syImgGet(k)}
-async function imgDel(k){const d=await db();return new Promise(ok=>{const t=d.transaction('i','readwrite');t.objectStore('i').delete(k);t.oncomplete=ok})}
+async function imgPut(k,v){const d=await db();await new Promise(ok=>{const t=d.transaction('i','readwrite');t.objectStore('i').put(v,k);t.oncomplete=ok;t.onerror=ok;t.onabort=ok});if(window.syImgQ)syImgQ(k,v)}
+async function imgGet(k){const d=await db();const v=await new Promise(ok=>{const r=d.transaction('i').objectStore('i').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});if(v||!window.syImgGet)return v;return await syImgGet(k)}
+async function imgDel(k){const d=await db();return new Promise(ok=>{const t=d.transaction('i','readwrite');t.objectStore('i').delete(k);t.oncomplete=ok;t.onerror=ok})}
 function shrink(file){return new Promise(ok=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const m=1100,s=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.7))};im.src=fr.result};fr.readAsDataURL(file)})}
 // lock
 let CU=null;
@@ -528,8 +528,8 @@ function supView(id){const s=D.suppliers.find(x=>x.id===id);const w=supOwed(s);
   if(h.k==='ret')return `<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>↩️ مرجع · ${fm(oTotal(o))}</b><span class="sm">${fd(o.date)}</span></div><div class="sm">${(o.items||[]).map(i=>esc(i.name)+' ×'+i.qty).join('، ')}${o.by?' · '+esc(o.by):''}</div></div>`;
   return `<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>🧾 ${fd(o.date)} · ${fm(oTotal(o))}</b>${l>0.004?`<span class="tag b">متبقي ${fm(l)}</span>`:'<span class="tag">مدفوعة</span>'}</div><div class="sm">${o.invNo?'فاتورة '+esc(o.invNo)+' · ':''}${(o.items||[]).map(i=>esc(i.name)+' ×'+i.qty).join('، ')}${o.by?' · '+esc(o.by):''}</div></div>`}).join('')||'<div class="sm">لا يوجد حركات بعد</div>'}`)}
 let OS={};
-function orderForm(sid){OS={date:today(),due:'',items:[],det:false,invNo:'',tot:'',payAmt:'',method:'بنك',inv:'',payImg:'',n:'',q:1,c:'',nt:''};drawOrder(sid)}
-function readOS(){const g=i=>document.getElementById(i);if(!g('o_d'))return;OS.date=g('o_d').value||OS.date;OS.due=g('o_due').value;OS.invNo=g('o_no').value;OS.tot=g('o_tot').value;OS.payAmt=g('o_pa').value;OS.method=g('o_m').value;OS.n=g('o_n').value;OS.q=g('o_q').value;OS.c=g('o_c').value;if(g('o_nt'))OS.nt=g('o_nt').value}
+function orderForm(sid){OS={date:today(),due:'',items:[],det:false,invNo:'',tot:'',payAmt:'',method:'بنك',payTo:'',inv:'',payImg:'',n:'',q:1,c:'',nt:''};drawOrder(sid)}
+function readOS(){const g=i=>document.getElementById(i);if(!g('o_d'))return;OS.date=g('o_d').value||OS.date;OS.due=g('o_due')?g('o_due').value:OS.due;OS.invNo=g('o_no').value;OS.tot=g('o_tot').value;OS.payAmt=g('o_pa').value;OS.method=g('o_m').value;OS.payTo=g('o_pt')?g('o_pt').value:OS.payTo;OS.n=g('o_n')?g('o_n').value:OS.n;OS.q=g('o_q')?g('o_q').value:OS.q;OS.c=g('o_c')?g('o_c').value:OS.c;if(g('o_nt'))OS.nt=g('o_nt').value}
 function osTotal(){return N(OS.items.reduce((s,i)=>s+i.qty*i.cost,0))}
 function drawOrder(sid){const tot=osTotal();
  sheet(`<h3>🧾 طلبية جديدة ${OS.det||OS.items.length?'· تفصيلية':'· شاملة'}</h3>
@@ -542,6 +542,7 @@ function drawOrder(sid){const tot=osTotal();
  <div class="row"><div><label>مبلغ الفاتورة</label><input id="o_tot" type="number" inputmode="decimal" value="${esc(OS.tot)}" placeholder="${tot||'0'}" oninput="updOLeft()"></div><div><label>المبلغ المدفوع</label><input id="o_pa" type="number" inputmode="decimal" value="${esc(OS.payAmt)}" placeholder="0" oninput="updOLeft()"></div></div>
  <div class="card it"><span>المتبقي</span><b class="big" id="o_left">${fm((N(OS.tot)||tot)-N(OS.payAmt))}</b></div>
  <label>آلية الدفع</label><select id="o_m">${['بنك','بال بي','جوال بي'].map(m=>`<option${OS.method===m?' selected':''}>${m}</option>`).join('')}</select>
+ <label>رقم الذي تم التحويل له (اختياري)</label><input id="o_pt" inputmode="tel" value="${esc(OS.payTo||'')}" placeholder="رقم المحفظة / الحساب">
  <div id="o_duew" style="display:${((N(OS.tot)||tot)-N(OS.payAmt))>0.004?'block':'none'}"><label>موعد السداد (اختياري، للتنبيه قبل الموعد)</label><input id="o_due" type="date" value="${esc(OS.due||'')}"></div>
  <h3>🔔 إشعار الدفع</h3>${OS.payImg?`<img class="rc" src="${OS.payImg}"><button class="btn g s" style="margin-top:6px" onclick="OS.payImg='';readOS();drawOrder('${sid}')">إزالة الصورة</button>`:''}
  <label>${OS.payImg?'استبدال إشعار الدفع':'إرفاق إشعار الدفع (كاميرا أو استوديو)'}</label><input type="file" accept="image/*" onchange="pickOS(this,'payImg','${sid}')">
@@ -556,7 +557,7 @@ async function saveOrder(sid){readOS();if(OS.n.trim()&&(parseInt(OS.q)||0)>=1){O
  const s=D.suppliers.find(x=>x.id===sid),tot=N(OS.tot)||osTotal(),pay=N(OS.payAmt);
  if(tot<=0){alert('اكتب مبلغ الفاتورة أو أضف منتجات');return}
  if(pay<0||pay>tot){alert('المبلغ المدفوع أكبر من مبلغ الفاتورة');return}
- const o={id:uid(),kind:'order',date:OS.date||today(),due:(tot-pay)>0.004?(OS.due||''):'',invNo:(OS.invNo||'').trim(),total:tot,paid:pay,method:OS.method||'بنك',items:OS.items.slice(),pays:[],invoice:'',payImg:'',notes:OS.nt||'',by:CU?CU.u:''};
+ const o={id:uid(),kind:'order',date:OS.date||today(),due:(tot-pay)>0.004?(OS.due||''):'',invNo:(OS.invNo||'').trim(),total:tot,paid:pay,method:OS.method||'بنك',payTo:(OS.payTo||'').trim(),items:OS.items.slice(),pays:[],invoice:'',payImg:'',notes:OS.nt||'',by:CU?CU.u:''};
  if(OS.inv){o.invoice=uid();await imgPut(o.invoice,OS.inv)}
  if(OS.payImg){o.payImg=uid();await imgPut(o.payImg,OS.payImg)}
  const bought=OS.items.map(i=>normName(i.name));
@@ -598,7 +599,7 @@ async function orderView(sid,oid){const s=D.suppliers.find(x=>x.id===sid),o=s.or
   <button class="btn r" onclick="delOrder('${sid}','${oid}')">حذف المرجع (يرجّع الكميات للمخزون)</button>`);return}
  sheet(`<h3>🧾 طلبية ${fd(o.date)}${o.invNo?' · فاتورة '+esc(o.invNo):''}</h3>
  ${(o.items||[]).length?`<table><tr><th>المنتج</th><th>العدد</th><th>التكلفة</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.cost)}</td></tr>`).join('')}</table>`:''}
- <div class="card" style="margin-top:8px">مبلغ الفاتورة: <b>${fm(oTotal(o))}</b><br>المدفوع: ${fm(oPaid(o))}${o.method?' · '+esc(o.method):''}<br>المتبقي علينا: <b>${fm(left)}</b></div>
+ <div class="card" style="margin-top:8px">مبلغ الفاتورة: <b>${fm(oTotal(o))}</b><br>المدفوع: ${fm(oPaid(o))}${o.method?' · '+esc(o.method):''}${o.payTo?' · حوّلنا لـ '+esc(o.payTo):''}<br>المتبقي علينا: <b>${fm(left)}</b></div>
  <label>موعد السداد (للتنبيه)</label><div class="row"><input id="od" type="date" value="${o.due||''}" style="flex:3"><button class="btn g s" style="flex:1" onclick="D.suppliers.find(x=>x.id==='${sid}').orders.find(x=>x.id==='${oid}').due=$('#od').value;save();orderView('${sid}','${oid}')">حفظ الموعد</button></div>
  <label>ملاحظات على الطلبية</label><div class="row"><input id="ont" value="${esc(o.notes||'')}" style="flex:3"><button class="btn g s" style="flex:1" onclick="D.suppliers.find(x=>x.id==='${sid}').orders.find(x=>x.id==='${oid}').notes=$('#ont').value;save();orderView('${sid}','${oid}')">حفظ الملاحظات</button></div>
  ${o.by?`<div class="sm">سجّلها: ${esc(o.by)}</div>`:''}
