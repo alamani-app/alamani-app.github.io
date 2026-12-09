@@ -578,7 +578,7 @@ function rStats(){const ks=periods(per),m={};ks.forEach(k=>m[k]={s:0,p:0,n:0,rem
  <div class="card"><div class="sm">إجمالي الديون المتبقية</div><div class="big" style="color:#c0392b">${fm(totalDebts())}</div></div></div>
  <div class="card it" style="margin-top:8px"><span>ديون علينا للمحلات</span><b>${fm(totalSupDebts())}</b></div>
  ${tl.length?`<h3 style="color:#b8336a">الأكثر مبيعاً</h3><div class="card">${tl.map(([n,q])=>`<div class="it"><span>${esc(n)}</span><b>${q}</b></div>`).join('')}</div>`:''}
- <h3 style="color:#b8336a">السجل</h3>${ks.map(k=>`<div class="card"><div class="it"><b>${lbl(k,per)}</b><span>${fm(m[k].s)}</span></div><div class="bar" style="width:${m[k].s/mx*100}%"></div><div class="it sm"><span>ربح ${fm(m[k].p)}</span><span>دين جديد ${fm(m[k].rem)}</span></div></div>`).join('')}</div>`}
+ <h3 style="color:#b8336a">السجل</h3>${ks.filter(k=>m[k].n>0||m[k].s!==0||m[k].p!==0||m[k].rem!==0).map(k=>`<div class="card"><div class="it"><b>${lbl(k,per)}</b><span>${fm(m[k].s)}</span></div><div class="bar" style="width:${m[k].s/mx*100}%"></div><div class="it sm"><span>ربح ${fm(m[k].p)}</span><span>دين جديد ${fm(m[k].rem)}</span></div></div>`).join('')||'<div class="empty">لا يوجد حركة بعد — السجل بيبدأ من أول يوم فيه نشاط</div>'}</div>`}
 // init
 load();if(!D.users)D.users=[];
 try{const us=localStorage.getItem('amani_sess');if(us){CU=us==='1'?{u:'المالك',role:'owner'}:JSON.parse(us);if(CU){$('#lock').style.display='none';$('#lo').style.display=''}}}catch(e){}
