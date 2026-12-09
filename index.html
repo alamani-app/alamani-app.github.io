@@ -89,6 +89,7 @@ let view='home',stack=[];
 function go(v,arg){stopScan();if(CU&&CU.role==='cashier'){newSale();return}if(CU&&CU.role!=='owner'&&v==='settings')v='home';view=v;window.scrollTo(0,0);render(arg)}
 const TT={home:'الأماني كوزماتك',products:'المنتجات',sales:'المبيعات',debts:'الديون المستحقة',suppliers:'محلات التوريد',stats:'الإحصائية',settings:'الإعدادات'};
 window.goBack=function(){if($('#sh').innerHTML){closeSheet();return true}if(scanning){stopScan();return true}if(CU&&CU.role==='cashier')return false;if(view!=='home'){go('home');return true}return false};
+if(window.history&&history.pushState){try{history.pushState({am:1},'');window.addEventListener('popstate',()=>{try{if(goBack())history.pushState({am:1},'')}catch(e){}})}catch(e){}}
 window.onHide=function(){stopScan()};
 function syBanner(){const b=$('#syb');if(!b)return;
  if(syCode()){b.style.display='none';return}
