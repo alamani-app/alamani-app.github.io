@@ -196,11 +196,11 @@ const csvq=s=>{s=String(s==null?'':s);return /[",\n]/.test(s)?'"'+s.replace(/"/g
 function saleInvoiceHTML(s){const rows=s.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.price)}</td><td>${fm(i.qty*i.price)}</td></tr>`).join('');
  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فاتورة ${fd(s.date)}</title><style>body{font-family:sans-serif;max-width:620px;margin:20px auto;padding:20px;color:#2b1a22}table{width:100%;border-collapse:collapse;margin-top:10px}td,th{border:1px solid #ccc;padding:6px;text-align:right}h1{color:#b8336a;font-size:22px;margin:0}</style></head><body>
  <h1>الأماني كوزماتك</h1><div>فاتورة بيع · ${fd(s.date)}${s.by?' · البائع: '+esc(s.by):''}</div><hr><table><tr><th>المنتج</th><th>العدد</th><th>السعر</th><th>المجموع</th></tr>${rows}</table>
- <p>${s.disc>0?`المجموع قبل الخصم: ${fm(s.sub||N(s.total+s.disc))}<br>الخصم: ${fm(s.disc)}<br>`:''}<b>الإجمالي: ${fm(s.total)}</b><br>المدفوع: ${fm(s.paid)}${s.remaining>0?`<br>المتبقي: ${fm(s.remaining)} على ${esc(s.debtor)}`:''}<br>طريقة الدفع: ${s.method==='cash'?'نقدي':esc(s.appType||'')}${s.ref?' · '+esc(s.ref):''}</p></body></html>`}
+ <p>${s.disc>0?`المجموع قبل الخصم: ${fm(s.sub||N(s.total+s.disc))}<br>الخصم: ${fm(s.disc)}<br>`:''}<b>الإجمالي: ${fm(s.total)}</b><br>المدفوع: ${fm(s.paid)}${s.remaining>0?`<br>المتبقي: ${fm(s.remaining)} على ${esc(s.debtor)}`:''}<br>طريقة الدفع: ${s.method==='cash'?'نقدي':esc(trTxt(s))}${s.ref?' · '+esc(s.ref):''}</p></body></html>`}
 function saleInvoiceTXT(s){let t='الأماني كوزماتك\nفاتورة بيع · '+fd(s.date)+(s.by?' · البائع: '+s.by:'')+'\n\n';
  s.items.forEach(i=>{t+=i.name+' ×'+i.qty+' · '+fm(i.price)+' = '+fm(i.qty*i.price)+'\n'});
  if(s.disc>0)t+='\nالمجموع قبل الخصم: '+fm(s.sub||N(s.total+s.disc))+'\nالخصم: '+fm(s.disc)+'\n';
- t+='\nالإجمالي: '+fm(s.total)+'\nالمدفوع: '+fm(s.paid)+(s.remaining>0?'\nالمتبقي: '+fm(s.remaining)+' على '+s.debtor:'')+'\nطريقة الدفع: '+(s.method==='cash'?'نقدي':(s.appType||'')+(s.ref?' · '+s.ref:''))+'\n';return t}
+ t+='\nالإجمالي: '+fm(s.total)+'\nالمدفوع: '+fm(s.paid)+(s.remaining>0?'\nالمتبقي: '+fm(s.remaining)+' على '+s.debtor:'')+'\nطريقة الدفع: '+(s.method==='cash'?'نقدي':trTxt(s)+(s.ref?' · '+s.ref:''))+'\n';return t}
 function supDebtsList(){const out=[];D.suppliers.forEach(s=>s.orders.forEach(o=>{const l=N(oTotal(o)-oPaid(o));if(l>0)out.push({name:s.name,date:o.date,due:o.due||'',amt:l})}));return out.sort((a,b)=>(a.due||'9999')<(b.due||'9999')?-1:1)}
 function debtsTXT(){const L=D.debts.filter(d=>dLeft(d)>0).sort((a,b)=>a.due<b.due?-1:1),S=supDebtsList();let t='الأماني كوزماتك · كشف الديون · '+today()+'\n\n◀ ديون لنا (على الزبائن):\n';
  L.forEach(d=>{t+='· '+d.name+' · المتبقي '+fm(dLeft(d))+' من '+fm(d.amount)+' · السداد '+d.due+(d.due<today()?' (متأخر)':'')+'\n'});
@@ -271,7 +271,7 @@ function rSales(){const L=D.sales.slice().sort((a,b)=>b.date<a.date?-1:1);
  $('#main').innerHTML=`<div class="pg"><button class="btn gr" style="margin:0 0 10px;font-size:19px" onclick="newSale()">🛒 بيع جديد (مسح باركود)</button>
  ${L.slice(0,200).map(s=>`<div class="card" onclick="saleView('${s.id}')"><div class="it"><b>${fm(s.total)}</b><span class="sm">${fd(s.date)}${s.by?' · '+esc(s.by):''}</span></div>
  <div class="sm">${s.items.map(i=>esc(i.name)+(i.qty>1?' ×'+i.qty:'')).join('، ')}</div>
- <div style="margin-top:4px"><span class="tag">${s.method==='cash'?'نقدي':esc(s.appType)}</span>${s.remaining>0?` <span class="tag b">متبقي ${fm(s.remaining)} على ${esc(s.debtor)}</span>`:''}</div></div>`).join('')||'<div class="empty">لا يوجد مبيعات بعد.</div>'}</div>`}
+ <div style="margin-top:4px"><span class="tag">${s.method==='cash'?'نقدي':esc(trTxt(s))}</span>${s.remaining>0?` <span class="tag b">متبقي ${fm(s.remaining)} على ${esc(s.debtor)}</span>`:''}</div></div>`).join('')||'<div class="empty">لا يوجد مبيعات بعد.</div>'}</div>`}
 function newSale(){cart=[];view='newsale';$('#ttl').textContent='بيع جديد';$('#fabw').innerHTML='';drawSale();setTimeout(()=>{scanTarget='page';startScan($('#sv'),onScan)},200)}
 function onScan(c){const p=pByCode(c);if(!p){stopScan();if(CU&&CU.role==='cashier'){alert('الباركود '+c+' غير موجود');if(view==='newsale')startScan($('#sv'),onScan);return}if(confirm('الباركود '+c+' غير موجود. إضافة منتج جديد؟')){view='products';render();prodForm(null,c)}else{startScan($('#sv'),onScan)}return}addCart(p)}
 let cartWarn='';
@@ -305,7 +305,7 @@ function payForm(){stopScan();const tot=N(cart.reduce((s,i)=>s+i.qty*i.price,0))
  sheet(`<h3>الدفع · ${fm(tot)}</h3>
  <label>خصم للزبون (اختياري)</label><div class="row"><select id="dct" style="flex:1" onchange="discCalc(${tot})"><option value="p">نسبة %</option><option value="v">قيمة ₪</option></select><input id="dcv" type="number" inputmode="decimal" placeholder="0" style="flex:2" oninput="discCalc(${tot})"></div>
  <label>طريقة الدفع</label><select id="m" onchange="$('#appb').style.display=this.value==='app'?'block':'none'"><option value="cash">نقدي</option><option value="app">تطبيق / تحويل</option></select>
- <div id="appb" style="display:none"><label>نوع التحويل</label><select id="at"><option>بنك</option><option>بال بي</option><option>جوال بي</option></select><label>رقم التحويل</label><input id="rf"></div>
+ <div id="appb" style="display:none"><label>نوع التحويل</label><select id="at"><option>بنك</option><option>بال بي</option><option>جوال بي</option></select><div class="row" style="margin:6px 0"><label style="flex:1"><input type="checkbox" id="cbu"> تحويل USSD</label><label style="flex:1"><input type="checkbox" id="cbo"> تحويل من خارج المحل</label></div><label>رقم التحويل</label><input id="rf"></div>
  <label>المبلغ المدفوع</label><input id="pd" type="number" inputmode="decimal" value="${tot}" oninput="remCalc(${tot})">
  <div class="card" style="margin-top:8px"><div class="it"><span>هل يوجد مبلغ متبقي؟</span><b id="rm">لا</b></div>
  <div id="db" style="display:none"><label>على اسم من؟</label><input id="dn"><label>موعد السداد المطلوب</label><input id="dd" type="date"></div></div>
@@ -317,14 +317,14 @@ function finishSale(tot){const over=cart.filter(i=>{const p=pById(i.pid);return 
  const m=$('#m').value,disc=discAmt(tot),ft=finTotal(tot),pd=N($('#pd').value),rem=N(ft-pd);
  if(pd<0||rem<0){alert('المبلغ المدفوع غير صحيح');return}
  let dn='',dd='';if(rem>0){dn=$('#dn').value.trim();dd=$('#dd').value;if(!dn){alert('اكتب اسم صاحب الدين');return}if(!dd){alert('اختر موعد السداد');return}}
- const s={id:uid(),date:new Date().toISOString(),items:cart.map(i=>({...i})),sub:tot,by:CU?CU.u:'',disc:disc,total:ft,method:m,appType:m==='app'?$('#at').value:'',ref:m==='app'?$('#rf').value.trim():'',paid:pd,remaining:rem,debtor:dn};
+ const s={id:uid(),date:new Date().toISOString(),items:cart.map(i=>({...i})),sub:tot,by:CU?CU.u:'',disc:disc,total:ft,method:m,appType:m==='app'?$('#at').value:'',ref:m==='app'?$('#rf').value.trim():'',trFlags:m==='app'?[$('#cbu').checked?'USSD':'',$('#cbo').checked?'خارج المحل':''].filter(Boolean):[],paid:pd,remaining:rem,debtor:dn};
  D.sales.push(s);
  cart.forEach(i=>{const p=pById(i.pid);if(p){p.stock-=i.qty;p.lastPrice=i.price}});
  if(rem>0)D.debts.push({id:uid(),saleId:s.id,name:dn,amount:rem,due:dd,date:s.date,pays:[]});
  save();cart=[];closeSheet();stopScan();if(CU&&CU.role==='cashier'){alert('تم تسجيل البيع ✓');newSale()}else go('sales')}
 function saleView(id){const s=D.sales.find(x=>x.id===id);if(!s)return;
  sheet(`<h3>عملية بيع · ${fd(s.date)}</h3><table><tr><th>المنتج</th><th>العدد</th><th>السعر</th></tr>${s.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.price)}</td></tr>`).join('')}</table>
- <div class="card" style="margin-top:8px">${s.by?`البائع: <b>${esc(s.by)}</b><br>`:''}${s.disc>0?`المجموع: ${fm(s.sub||N(s.total+s.disc))}<br>الخصم: <b>${fm(s.disc)}</b><br>`:''}الإجمالي: <b>${fm(s.total)}</b><br>الدفع: ${s.method==='cash'?'نقدي':esc(s.appType)+(s.ref?' · رقم التحويل '+esc(s.ref):'')}<br>المدفوع: ${fm(s.paid)}${s.remaining>0?`<br>المتبقي: <b>${fm(s.remaining)}</b> على ${esc(s.debtor)}`:''}</div>
+ <div class="card" style="margin-top:8px">${s.by?`البائع: <b>${esc(s.by)}</b><br>`:''}${s.disc>0?`المجموع: ${fm(s.sub||N(s.total+s.disc))}<br>الخصم: <b>${fm(s.disc)}</b><br>`:''}الإجمالي: <b>${fm(s.total)}</b><br>الدفع: ${s.method==='cash'?'نقدي':esc(trTxt(s))+(s.ref?' · رقم التحويل '+esc(s.ref):'')}<br>المدفوع: ${fm(s.paid)}${s.remaining>0?`<br>المتبقي: <b>${fm(s.remaining)}</b> على ${esc(s.debtor)}`:''}</div>
  <div class="row" style="margin-top:8px"><button class="btn g s" style="flex:1" onclick="printDoc(saleInvoiceHTML(D.sales.find(x=>x.id==='${s.id}')))">🖨️ فاتورة PDF</button><button class="btn s" style="flex:1" onclick="shareTxt(saleInvoiceTXT(D.sales.find(x=>x.id==='${s.id}')))">📤 مشاركة</button><button class="btn s" style="flex:1" onclick="dl('فاتورة-${fd(s.date)}.txt',saleInvoiceTXT(D.sales.find(x=>x.id==='${s.id}')))">⬇️ تحميل</button></div>
  <button class="btn r" onclick="delSale('${s.id}')">حذف العملية (يرجّع المخزون)</button>`)}
 function delSale(id){if(!confirm('حذف العملية وإرجاع المخزون؟'))return;const s=D.sales.find(x=>x.id===id);s.items.forEach(i=>{const p=pById(i.pid);if(p)p.stock+=i.qty});D.sales=D.sales.filter(x=>x.id!==id);D.debts=D.debts.filter(d=>d.saleId!==id);save();closeSheet();rSales()}
@@ -344,6 +344,7 @@ async function debtView(id){const d=D.debts.find(x=>x.id===id);
  <label>تغيير موعد السداد</label><input id="nd" type="date" value="${d.due}"><button class="btn g" onclick="D.debts.find(x=>x.id==='${id}').due=$('#nd').value;save();closeSheet();rDebts()">حفظ الموعد</button>`)}
 async function payDebt(id){const d=D.debts.find(x=>x.id===id),a=N($('#pa').value);if(a<=0||a>dLeft(d)){alert('مبلغ غير صحيح');return}const f=$('#pf')&&$('#pf').files[0];let k='';if(f){k=uid();await imgPut(k,await shrink(f))}d.pays.push({amt:a,date:today(),img:k});save();closeSheet();rDebts()}
 // suppliers
+const trTxt=s=>[s.appType,...(s.trFlags||[])].filter(Boolean).join(' · ');
 const oTotal=o=>N(o.items.reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>N(o.pays.reduce((s,p)=>s+p.amt,0));
 const supOwed=s=>N(s.orders.reduce((t,o)=>t+oTotal(o)-oPaid(o),0));
 const totalSupDebts=()=>N(D.suppliers.reduce((t,s)=>t+supOwed(s),0));
