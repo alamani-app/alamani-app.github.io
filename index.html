@@ -162,7 +162,7 @@ function syMerge(a,b){ // a=local, b=remote ; union by id, newer snapshot wins o
  const um=new Map();(ol.users||[]).forEach(x=>um.set(x.u,x));(nw.users||[]).forEach(x=>um.set(x.u,x));out.users=[...um.values()];
  out.pw=nw.pw;out.sq=nw.sq;out.sa=nw.sa;
  out.seq=Math.max(a.seq||1,b.seq||1);return out}
-function normD(o){(o.sales||[]).forEach(x=>{x.items=x.items||[];x.trFlags=x.trFlags||[]});(o.debts||[]).forEach(x=>{x.pays=x.pays||[]});(o.suppliers||[]).forEach(x=>{x.wanted=x.wanted||[];x.orders=x.orders||[];x.orders.forEach(od=>{od.pays=od.pays||[];od.items=od.items||[]})});return o}
+function normD(o){(o.sales||[]).forEach(x=>{x.items=x.items||[];x.trFlags=x.trFlags||[]});(o.debts||[]).forEach(x=>{x.pays=x.pays||[]});(o.suppliers||[]).forEach(x=>{x.wanted=x.wanted||[];x.txns=x.txns||[];x.orders=x.orders||[];x.orders.forEach(od=>{od.pays=od.pays||[];od.items=od.items||[]})});return o}
 function syAdopt(o){D=Object.assign({products:[],sales:[],debts:[],suppliers:[],seq:1},normD(o));localStorage.setItem(KEY,JSON.stringify(D));if(window.Native){try{Native.sync(JSON.stringify(D))}catch(e){}}}
 async function syncNow(inter){
  if(syBusy)return;
@@ -377,7 +377,7 @@ async function payDebt(id){const d=D.debts.find(x=>x.id===id),a=N($('#pa').value
 // suppliers
 const trTxt=s=>[s.appType,...(s.trFlags||[])].filter(Boolean).join(' · ');
 const oTotal=o=>N((o.items||[]).reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>N((o.pays||[]).reduce((s,p)=>s+p.amt,0));
-const supOwed=s=>N((s.orders||[]).reduce((t,o)=>t+oTotal(o)-oPaid(o),0));
+const supOwed=s=>N((s.orders||[]).reduce((t,o)=>t+oTotal(o)-oPaid(o),0)+(s.txns||[]).reduce((t,x)=>t+(x.kind==='debt'?x.amt:-x.amt),0));
 const totalSupDebts=()=>N(D.suppliers.reduce((t,s)=>t+supOwed(s),0));
 // due-soon notifications
 function dueItems(){const t=today(),out=[];const ddiff=dd=>{const x=new Date(dd+'T00:00:00');if(isNaN(x))return null;return Math.round((x-new Date(t+'T00:00:00'))/86400000)};
@@ -448,6 +448,9 @@ function supView(id,keep){const s=D.suppliers.find(x=>x.id===id);
  <h3 style="margin-top:12px">المنتجات المطلوبة منه</h3>
  <div>${s.wanted.map((w,k)=>`<span class="chip" onclick="if(confirm('حذف؟')){D.suppliers.find(x=>x.id==='${id}').wanted.splice(${k},1);save();supView('${id}')}">${esc(w)} ✕</span>`).join('')||'<span class="sm">لا يوجد</span>'}</div>
  <div class="row" style="margin-top:6px"><input id="w" placeholder="منتج مطلوب" style="flex:3"><button class="btn g s" style="flex:1" onclick="if($('#w').value.trim()){D.suppliers.find(x=>x.id==='${id}').wanted.push($('#w').value.trim());save();supView('${id}')}">إضافة</button></div>
+ <h3 style="margin-top:12px">حركات بدون طلبية</h3>
+ ${(s.txns||[]).slice().reverse().map(t=>`<div class="card" onclick="txnView('${id}','${t.id}')"><div class="it"><b>${t.kind==='debt'?'📜 دين سابق':'💵 دفعة'} · ${fm(t.amt)}</b><span class="sm">${fd(t.date)}</span></div>${t.note?`<div class="sm">${esc(t.note)}</div>`:''}</div>`).join('')||'<div class="sm">لا يوجد حركات</div>'}
+ <div class="row" style="margin-top:6px"><button class="btn g s" style="flex:1" onclick="txnForm('${id}','pay')">+ دفعة بدون طلبية</button><button class="btn o s" style="flex:1" onclick="txnForm('${id}','debt')">+ دين سابق</button></div>
  <h3 style="margin-top:12px">الطلبيات</h3>
  ${s.orders.slice().reverse().map(o=>`<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>${fd(o.date)} · ${fm(oTotal(o))}</b>${oTotal(o)-oPaid(o)>0?`<span class="tag b">متبقي ${fm(oTotal(o)-oPaid(o))}</span>`:'<span class="tag">مدفوعة</span>'}</div><div class="sm">${o.items.map(i=>esc(i.name)+' ×'+i.qty).join('، ')}</div></div>`).join('')||'<div class="sm">لا يوجد طلبيات</div>'}
  <button class="btn" onclick="orderForm('${id}')">+ طلبية جديدة (عدة منتجات + فاتورة + إشعار دفع)</button>`)}
@@ -498,6 +501,36 @@ async function orderView(sid,oid){const s=D.suppliers.find(x=>x.id===sid),o=s.or
 async function upImg(el,sid,oid,kind){const f=el.files[0];if(!f)return;const o=D.suppliers.find(x=>x.id===sid).orders.find(x=>x.id===oid);const k=uid();await imgPut(k,await shrink(f));if(o.invoice)imgDel(o.invoice);o.invoice=k;save();orderView(sid,oid)}
 async function payOrder(sid,oid){const o=D.suppliers.find(x=>x.id===sid).orders.find(x=>x.id===oid),a=N($('#pa').value);if(a<=0||a>N(oTotal(o)-oPaid(o))){alert('مبلغ غير صحيح');return}
  const f=$('#pf').files[0];let k='';if(f){k=uid();await imgPut(k,await shrink(f))}o.pays.push({amt:a,date:today(),img:k});save();orderView(sid,oid)}
+// حركات المتجر بدون طلبية (دفعة / دين سابق، كل واحدة مع وصل وإشعار منفصلين)
+let TX={};
+function txnForm(sid,kind){TX={kind:kind,amt:'',date:today(),note:'',rcp:'',ntf:''};drawTxn(sid)}
+function readTxn(){const g=i=>document.getElementById(i);if(!g('t_a'))return;TX.amt=g('t_a').value;TX.date=g('t_d').value||TX.date;TX.note=g('t_n').value}
+function drawTxn(sid){const d=TX.kind==='debt';
+ sheet(`<h3>${d?'📜 دين سابق بدون طلبية':'💵 دفعة مبلغ بدون طلبية'}</h3>
+ <label>المبلغ</label><input id="t_a" type="number" inputmode="decimal" value="${esc(TX.amt)}" placeholder="0">
+ <label>التاريخ</label><input id="t_d" type="date" value="${TX.date}">
+ <label>البيان</label><input id="t_n" value="${esc(TX.note)}" placeholder="${d?'مثال: دين سابق قبل النظام':'مثال: دفعة على الحساب'}">
+ <h3 style="margin-top:12px">🧾 صورة الوصل</h3>${TX.rcp?`<img class="rc" src="${TX.rcp}"><button class="btn g s" style="margin-top:6px" onclick="readTxn();TX.rcp='';drawTxn('${sid}')">إزالة صورة الوصل</button>`:''}
+ <label>${TX.rcp?'استبدال صورة الوصل':'إرفاق صورة الوصل'}</label><input type="file" accept="image/*" onchange="pickTxn(this,'rcp','${sid}')">
+ <h3 style="margin-top:12px">🔔 صورة الإشعار</h3>${TX.ntf?`<img class="rc" src="${TX.ntf}"><button class="btn g s" style="margin-top:6px" onclick="readTxn();TX.ntf='';drawTxn('${sid}')">إزالة صورة الإشعار</button>`:''}
+ <label>${TX.ntf?'استبدال صورة الإشعار':'إرفاق صورة الإشعار'}</label><input type="file" accept="image/*" onchange="pickTxn(this,'ntf','${sid}')">
+ <button class="btn" style="margin-top:10px" onclick="saveTxn('${sid}')">حفظ</button>`)}
+async function pickTxn(el,k,sid){const f=el.files[0];if(!f)return;readTxn();TX[k]=await shrink(f);drawTxn(sid)}
+async function saveTxn(sid){readTxn();const a=N(TX.amt);if(a<=0){alert('اكتب المبلغ');return}
+ const s=D.suppliers.find(x=>x.id===sid);s.txns=s.txns||[];
+ const t={id:uid(),kind:TX.kind,amt:a,date:TX.date||today(),note:(TX.note||'').trim(),rcp:'',ntf:''};
+ if(TX.rcp){t.rcp=uid();await imgPut(t.rcp,TX.rcp)}
+ if(TX.ntf){t.ntf=uid();await imgPut(t.ntf,TX.ntf)}
+ s.txns.push(t);save();supView(sid)}
+async function txnView(sid,tid){const s=D.suppliers.find(x=>x.id===sid),t=(s.txns||[]).find(x=>x.id===tid);if(!t)return;
+ const rcp=t.rcp?await imgGet(t.rcp):null,ntf=t.ntf?await imgGet(t.ntf):null;
+ sheet(`<h3>${t.kind==='debt'?'📜 دين سابق':'💵 دفعة'} · ${fm(t.amt)}</h3><div class="sm">${fd(t.date)}${t.note?' · '+esc(t.note):''}</div>
+ <h3 style="margin-top:10px">🧾 الوصل</h3>${rcp?`<img class="rc" src="${rcp}">`:'<div class="sm">بدون صورة وصل</div>'}
+ <h3 style="margin-top:10px">🔔 الإشعار</h3>${ntf?`<img class="rc" src="${ntf}">`:'<div class="sm">بدون صورة إشعار</div>'}
+ <button class="btn r" style="margin-top:10px" onclick="delTxn('${sid}','${tid}')">حذف الحركة</button>`)}
+async function delTxn(sid,tid){if(!confirm('حذف هالحركة؟'))return;const s=D.suppliers.find(x=>x.id===sid);const t=(s.txns||[]).find(x=>x.id===tid);
+ if(t){if(t.rcp)await imgDel(t.rcp);if(t.ntf)await imgDel(t.ntf)}
+ s.txns=(s.txns||[]).filter(x=>x.id!==tid);save();supView(sid)}
 // stats
 let per='d';
 const startOfWeek=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+1)%7));return x};
