@@ -336,12 +336,13 @@ function rDebts(){const L=D.debts.filter(d=>dLeft(d)>0).sort((a,b)=>a.due<b.due?
  <div class="card"><b>⬇️ تصدير كشف الديون</b><div class="row" style="margin-top:6px"><button class="btn s" style="flex:1" onclick="dl('ديون-'+today()+'.txt',debtsTXT())">نصي</button><button class="btn s" style="flex:1" onclick="dl('ديون-'+today()+'.csv',debtsCSV())">Excel</button><button class="btn s" style="flex:1" onclick="printDoc(debtsHTML())">PDF</button><button class="btn s" style="flex:1" onclick="shareTxt(debtsTXT())">مشاركة</button></div></div>
  ${L.map(d=>`<div class="card" onclick="debtView('${d.id}')"><div class="it"><b>${esc(d.name)}</b><b>${fm(dLeft(d))}</b></div><div class="sm">الموعد: ${d.due} ${d.due<t?'<span class="tag b">متأخر</span>':d.due===t?'<span class="tag w">اليوم</span>':''}</div></div>`).join('')||'<div class="empty">لا يوجد ديون 🎉</div>'}
  ${D.debts.some(d=>dLeft(d)<=0)?`<h3 style="color:#8a6a78">مسددة</h3>`+D.debts.filter(d=>dLeft(d)<=0).slice(-20).map(d=>`<div class="card sm">${esc(d.name)} · ${fm(d.amount)} ✓</div>`).join(''):''}</div>`}
-function debtView(id){const d=D.debts.find(x=>x.id===id);
+async function debtView(id){const d=D.debts.find(x=>x.id===id);
+ const imgs=[];for(const p of d.pays)imgs.push(p.img?await imgGet(p.img):null);
  sheet(`<h3>${esc(d.name)}</h3><div class="card">الدين الأصلي: ${fm(d.amount)}<br>المتبقي: <b>${fm(dLeft(d))}</b><br>الموعد: ${d.due}</div>
- ${d.pays.map(p=>`<div class="sm">دفعة ${fm(p.amt)} · ${p.date}</div>`).join('')}
- <label>تسجيل دفعة</label><input id="pa" type="number" inputmode="decimal" value="${dLeft(d)}"><button class="btn gr" onclick="payDebt('${id}')">تسجيل الدفعة</button>
+ ${d.pays.map((p,k)=>`<div class="sm">دفعة ${fm(p.amt)} · ${p.date}</div>${imgs[k]?`<img class="rc" src="${imgs[k]}">`:''}`).join('')}
+ <label>تسجيل دفعة</label><input id="pa" type="number" inputmode="decimal" value="${dLeft(d)}"><label>إشعار الدفع (تصوير كاميرا أو من الاستوديو — اختياري)</label><input id="pf" type="file" accept="image/*"><button class="btn gr" onclick="payDebt('${id}')">تسجيل الدفعة</button>
  <label>تغيير موعد السداد</label><input id="nd" type="date" value="${d.due}"><button class="btn g" onclick="D.debts.find(x=>x.id==='${id}').due=$('#nd').value;save();closeSheet();rDebts()">حفظ الموعد</button>`)}
-function payDebt(id){const d=D.debts.find(x=>x.id===id),a=N($('#pa').value);if(a<=0||a>dLeft(d)){alert('مبلغ غير صحيح');return}d.pays.push({amt:a,date:today()});save();closeSheet();rDebts()}
+async function payDebt(id){const d=D.debts.find(x=>x.id===id),a=N($('#pa').value);if(a<=0||a>dLeft(d)){alert('مبلغ غير صحيح');return}const f=$('#pf')&&$('#pf').files[0];let k='';if(f){k=uid();await imgPut(k,await shrink(f))}d.pays.push({amt:a,date:today(),img:k});save();closeSheet();rDebts()}
 // suppliers
 const oTotal=o=>N(o.items.reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>N(o.pays.reduce((s,p)=>s+p.amt,0));
 const supOwed=s=>N(s.orders.reduce((t,o)=>t+oTotal(o)-oPaid(o),0));
