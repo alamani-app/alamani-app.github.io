@@ -61,7 +61,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fd=s=>s?s.split('T')[0]:'';
 function load(){let r=localStorage.getItem(KEY);if(!r&&window.Native){try{r=Native.restore()}catch(e){}}
- if(r){try{D=Object.assign(D,JSON.parse(r))}catch(e){}}}
+ if(r){try{D=Object.assign(D,JSON.parse(r));D=normD(D)}catch(e){}}}
 function save(){D.ts=Date.now();const j=JSON.stringify(D);localStorage.setItem(KEY,j);if(window.Native){try{Native.sync(j)}catch(e){}}if(window.syQ)syQ();scheduleDue()}
 // images in IndexedDB
 let idb;function db(){return idb||(idb=new Promise((ok,no)=>{const r=indexedDB.open('amani_img',1);r.onupgradeneeded=()=>r.result.createObjectStore('i');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}))}
@@ -347,7 +347,7 @@ async function payDebt(id){const d=D.debts.find(x=>x.id===id),a=N($('#pa').value
 // suppliers
 const trTxt=s=>[s.appType,...(s.trFlags||[])].filter(Boolean).join(' · ');
 const oTotal=o=>N((o.items||[]).reduce((s,i)=>s+i.qty*i.cost,0)),oPaid=o=>N((o.pays||[]).reduce((s,p)=>s+p.amt,0));
-const supOwed=s=>N(s.orders.reduce((t,o)=>t+oTotal(o)-oPaid(o),0));
+const supOwed=s=>N((s.orders||[]).reduce((t,o)=>t+oTotal(o)-oPaid(o),0));
 const totalSupDebts=()=>N(D.suppliers.reduce((t,s)=>t+supOwed(s),0));
 // due-soon notifications
 function dueItems(){const t=today(),out=[];const ddiff=dd=>{const x=new Date(dd+'T00:00:00');if(isNaN(x))return null;return Math.round((x-new Date(t+'T00:00:00'))/86400000)};
@@ -401,7 +401,7 @@ function delUser(i){const x=(D.users||[])[i];if(!x)return;if(!confirm('حذف ا
 function changePw(){if($('#opw').value!==curPw()){alert('كلمة السر الحالية غير صحيحة');return}const a=$('#npw1').value,b=$('#npw2').value;if(a.length<4){alert('كلمة السر قصيرة (٤ خانات على الأقل)');return}if(a!==b){alert('غير متطابقتين');return}D.pw=a;save();alert('تم تغيير كلمة السر');go('home')}
 function saveQA(){const q=$('#sq').value.trim(),a=$('#sa').value.trim();if(!q||!a){alert('اكتب السؤال والجواب');return}D.sq=q;D.sa=a;save();alert('تم حفظ سؤال الاسترجاع');go('home')}
 function rSuppliers(){$('#main').innerHTML=`<div class="pg"><div class="card it"><span>إجمالي الديون علينا</span><span class="big">${fm(totalSupDebts())}</span></div>
- ${D.suppliers.map(s=>`<div class="card" onclick="supView('${s.id}')"><div class="it"><b>${esc(s.name)}</b>${supOwed(s)>0?`<span class="tag b">علينا ${fm(supOwed(s))}</span>`:'<span class="tag">لا دين</span>'}</div><div class="sm">${esc(s.phone)} · ${s.orders.length} طلبية</div></div>`).join('')||'<div class="empty">لا يوجد محلات. اضغط + لإضافة محل.</div>'}</div>`;
+ ${D.suppliers.map(s=>`<div class="card" onclick="supView('${s.id}')"><div class="it"><b>${esc(s.name)}</b>${supOwed(s)>0?`<span class="tag b">علينا ${fm(supOwed(s))}</span>`:'<span class="tag">لا دين</span>'}</div><div class="sm">${esc(s.phone)} · ${(s.orders||[]).length} طلبية</div></div>`).join('')||'<div class="empty">لا يوجد محلات. اضغط + لإضافة محل.</div>'}</div>`;
  $('#fabw').innerHTML=`<button class="fab" onclick="supForm()">+ محل</button>`}
 function supForm(id){const s=id?D.suppliers.find(x=>x.id===id):{name:'',phone:'',address:'',notes:''};
  sheet(`<h3>${id?'تعديل محل':'محل جديد'}</h3><label>اسم المحل</label><input id="s_n" value="${esc(s.name)}"><label>رقم الهاتف</label><input id="s_p" inputmode="tel" value="${esc(s.phone)}"><label>العنوان</label><input id="s_a" value="${esc(s.address)}"><label>ملاحظات</label><textarea id="s_t" rows="2">${esc(s.notes)}</textarea>
