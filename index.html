@@ -244,10 +244,10 @@ function shareTxt(txt){if(window.Native&&Native.share){Native.share(txt);return}
 // scanner
 let scanning=false,reader=null,scanTarget='';
 async function startScan(el,cb){stopScan();if(!window.ZXing||!navigator.mediaDevices){alert('الكاميرا غير متاحة. اكتب الباركود يدوياً.');return}
- scanning=true;let last=0;
+ scanning=true;let last=0,lastCode='',miss=0;
  try{const H=new Map();H.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.QR_CODE,ZXing.BarcodeFormat.ITF]);
  reader=new ZXing.BrowserMultiFormatReader(H,300);
- await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1280}}},el,(r)=>{if(r&&Date.now()-last>1500){last=Date.now();if(navigator.vibrate)navigator.vibrate(60);cb(r.getText())}})}
+ await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1280}}},el,(r)=>{if(!r){if(lastCode&&++miss>=3)lastCode='';return}miss=0;const c=r.getText();if(c===lastCode)return;if(Date.now()-last>400){last=Date.now();lastCode=c;if(navigator.vibrate)navigator.vibrate(60);cb(c)}})}
  catch(e){scanning=false;alert('تعذّر تشغيل الكاميرا: اسمح للتطبيق باستخدام الكاميرا أو اكتب الباركود يدوياً.')}}
 function stopScan(){scanning=false;if(reader){try{reader.reset()}catch(e){}reader=null}}
 // products
@@ -271,7 +271,7 @@ function prodForm(id,code){const p=id?pById(id):{name:'',price:'',cost:'',barcod
  <button class="btn" onclick="saveProd('${id||''}')">حفظ</button>${id?`<button class="btn r" onclick="delProd('${id}')">حذف المنتج</button>`:''}`)}
 function scanInto(){scanTarget='sheet';let first=null;$('#scw').innerHTML='<div class="scan"><video id="sv" playsinline muted></video></div><div class="sm" id="scmsg" style="text-align:center;margin-top:4px">امسح الباركود (المسح 1 من 2)</div>';
  startScan($('#sv'),c=>{
-  if(!first){first=c;const m=$('#scmsg');if(m)m.innerHTML='✅ المسح الأول: <b dir="ltr">'+esc(c)+'</b><br>امسح نفس الباركود مرة ثانية للتأكيد';return}
+  if(!first){first=c;const m=$('#scmsg');if(m)m.innerHTML='✅ المسح الأول: <b dir="ltr">'+esc(c)+'</b><br>أبعد المنتج عن الكاميرا ثم امسحه مرة ثانية للتأكيد';return}
   if(c===first){$('#f_b').value=c;stopScan();$('#scw').innerHTML=''}
   else{first=null;if(navigator.vibrate)navigator.vibrate([100,60,100]);const m=$('#scmsg');if(m)m.innerHTML='⚠️ القراءة الثانية مختلفة عن الأولى. أعد المسح من البداية (المسح 1 من 2)'}})}
 function saveProd(id){const n=$('#f_n').value.trim(),b=$('#f_b').value.trim();if(!n){alert('اكتب اسم المنتج');return}
