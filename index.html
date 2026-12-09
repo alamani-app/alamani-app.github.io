@@ -515,17 +515,17 @@ function supView(id){const s=D.suppliers.find(x=>x.id===id);const w=supOwed(s);
   if(h.k==='ret')return `<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>↩️ مرجع · ${fm(oTotal(o))}</b><span class="sm">${fd(o.date)}</span></div><div class="sm">${(o.items||[]).map(i=>esc(i.name)+' ×'+i.qty).join('، ')}${o.by?' · '+esc(o.by):''}</div></div>`;
   return `<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>🧾 ${fd(o.date)} · ${fm(oTotal(o))}</b>${l>0.004?`<span class="tag b">متبقي ${fm(l)}</span>`:'<span class="tag">مدفوعة</span>'}</div><div class="sm">${o.invNo?'فاتورة '+esc(o.invNo)+' · ':''}${(o.items||[]).map(i=>esc(i.name)+' ×'+i.qty).join('، ')}${o.by?' · '+esc(o.by):''}</div></div>`}).join('')||'<div class="sm">لا يوجد حركات بعد</div>'}`)}
 let OS={};
-function orderForm(sid){OS={date:today(),due:'',items:[],invNo:'',tot:'',payAmt:'',method:'بنك',inv:'',payImg:'',n:'',q:1,c:'',nt:''};drawOrder(sid)}
+function orderForm(sid){OS={date:today(),due:'',items:[],det:false,invNo:'',tot:'',payAmt:'',method:'بنك',inv:'',payImg:'',n:'',q:1,c:'',nt:''};drawOrder(sid)}
 function readOS(){const g=i=>document.getElementById(i);if(!g('o_d'))return;OS.date=g('o_d').value||OS.date;OS.due=g('o_due').value;OS.invNo=g('o_no').value;OS.tot=g('o_tot').value;OS.payAmt=g('o_pa').value;OS.method=g('o_m').value;OS.n=g('o_n').value;OS.q=g('o_q').value;OS.c=g('o_c').value;if(g('o_nt'))OS.nt=g('o_nt').value}
 function osTotal(){return N(OS.items.reduce((s,i)=>s+i.qty*i.cost,0))}
 function drawOrder(sid){const tot=osTotal();
- sheet(`<h3>🧾 طلبية جديدة</h3>
+ sheet(`<h3>🧾 طلبية جديدة ${OS.det||OS.items.length?'· تفصيلية':'· شاملة'}</h3>
  <div class="row"><div><label>التاريخ</label><input id="o_d" type="date" value="${OS.date}"></div><div><label>رقم الفاتورة</label><input id="o_no" value="${esc(OS.invNo)}" placeholder="اختياري"></div></div>
- <h3 style="margin-top:12px">تفاصيل الطلبية (منتجات، اختياري)</h3>
- ${OS.items.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="readOS();OS.items.splice(${k},1);drawOrder('${sid}')">✕</button></div><div class="sm">${i.qty} × ${fm(i.cost)} = ${fm(i.qty*i.cost)}</div></div>`).join('')||'<div class="sm">بدون منتجات — فاتورة بمبلغ فقط</div>'}
+ ${OS.det||OS.items.length?`<h3 style="margin-top:12px">تفاصيل الطلبية (منتجات)</h3>
+ ${OS.items.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="readOS();OS.items.splice(${k},1);drawOrder('${sid}')">✕</button></div><div class="sm">${i.qty} × ${fm(i.cost)} = ${fm(i.qty*i.cost)}</div></div>`).join('')||'<div class="sm">لم تضف منتجات بعد</div>'}
  <div class="card" style="border:2px dashed #b8336a"><b>إضافة منتج للطلبية</b><label>المنتج</label><input id="o_n" list="pl" value="${esc(OS.n)}"><datalist id="pl">${D.products.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>
  <div class="row"><div><label>العدد</label><input id="o_q" type="number" inputmode="numeric" value="${esc(OS.q)}"></div><div><label>سعر التكلفة للقطعة</label><input id="o_c" type="number" inputmode="decimal" value="${esc(OS.c)}"></div></div>
- <button class="btn gr" onclick="addOI('${sid}')">+ إضافة منتج</button></div>
+ <button class="btn gr" onclick="addOI('${sid}')">+ إضافة منتج</button></div>`:`<button class="btn o" style="margin-top:12px" onclick="readOS();OS.det=true;drawOrder('${sid}')">📋 إضافة طلبية تفصيلية (بتفاصيل المنتجات)</button>`}
  <div class="row"><div><label>مبلغ الفاتورة</label><input id="o_tot" type="number" inputmode="decimal" value="${esc(OS.tot)}" placeholder="${tot||'0'}" oninput="updOLeft()"></div><div><label>المبلغ المدفوع</label><input id="o_pa" type="number" inputmode="decimal" value="${esc(OS.payAmt)}" placeholder="0" oninput="updOLeft()"></div></div>
  <div class="card it"><span>المتبقي</span><b class="big" id="o_left">${fm((N(OS.tot)||tot)-N(OS.payAmt))}</b></div>
  <label>آلية الدفع</label><select id="o_m">${['بنك','بال بي','جوال بي'].map(m=>`<option${OS.method===m?' selected':''}>${m}</option>`).join('')}</select>
