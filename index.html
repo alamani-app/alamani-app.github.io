@@ -92,7 +92,7 @@ window.goBack=function(){if($('#sh').innerHTML){closeSheet();return true}if(scan
 window.onHide=function(){stopScan()};
 function syBanner(){const b=$('#syb');if(!b)return;
  if(isNat()||localStorage.getItem('amani_ok2')){b.style.display='none';return}
- b.style.display='block';b.innerHTML='☁️ <b>المزامنة غير مفعلة على هذا الجهاز</b> — ما بتضيفه هنا لن يظهر على باقي الأجهزة. <button class="btn s" onclick="syBtn()">تفعيل المزامنة</button>'}
+ b.style.display='block';b.innerHTML='☁️ <b>المزامنة غير مفعلة على هذا الجهاز</b> — ما بتضيفه هنا لن يظهر على باقي الأجهزة. <button class="btn s" onclick="syBtn()">تفعيل المزامنة</button><div style="margin-top:4px;font-size:12px">عند التفعيل اختر حساب المتجر <b dir="ltr">creativety.co@gmail.com</b> — اختيار حساب آخر ينشئ ملفاً منفصلاً ولا يزامن مع المتجر.</div>'}
 function render(arg){$('#ttl').textContent=TT[view]||'';$('#bk').style.display=view==='home'?'none':'';$('#fabw').innerHTML='';syBanner();
  const F={home:rHome,products:rProducts,sales:rSales,debts:rDebts,suppliers:rSuppliers,stats:rStats,settings:rSettings}[view];
  if(F)F(arg);else if(view==='newsale')drawSale()}
