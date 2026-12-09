@@ -311,16 +311,22 @@ let lastScanned=null;
 function drawSale(){const tot=cart.reduce((s,i)=>s+i.qty*i.price,0);const p=lastScanned&&pById(lastScanned);
  $('#main').innerHTML=`<div class="pg"><div class="scan"><video id="sv" playsinline muted></video></div>
  <div class="row"><input id="mc" placeholder="أو اكتب الباركود / اسم المنتج" style="flex:3"><button class="btn g s" style="flex:1" onclick="manual()">إضافة</button></div>
+ <button class="btn o s" style="width:100%;margin-top:6px" onclick="pickProduct()">📋 اختيار منتج من المخزن (للمنتجات بدون باركود)</button>
  ${p?`<div class="card" style="margin-top:8px;border:2px solid #b8336a"><b>${esc(p.name)}</b><div class="row" style="margin-top:4px"><div>سعر البيع: <b>${fm(p.price)}</b></div><div>آخر سعر بيع: <b>${p.lastPrice!=null?fm(p.lastPrice):'—'}</b></div></div>
  <div class="sm">المخزون: ${p.stock} · باركود: ${esc(p.barcode)}${p.notes?' · '+esc(p.notes):''}</div></div>`:''}
  <h3 style="color:#b8336a;margin:12px 0 4px">السلة</h3>${cartWarn?`<div class="sm" style="color:#c0392b;font-weight:bold;margin:2px 2px 6px">${esc(cartWarn)}</div>`:''}
  ${cart.map((i,k)=>`<div class="card"><div class="it"><b>${esc(i.name)}</b><button class="btn r s" onclick="cart.splice(${k},1);drawSale()">✕</button></div>
  ${(()=>{const pp=pById(i.pid);return pp&&i.qty>pp.stock?'<div class="sm" style="color:#c0392b;font-weight:bold">⚠️ العدد أكبر من المتوفر بالمخزون ('+pp.stock+')</div>':''})()}
  <div class="row"><div><label>العدد</label><input type="number" inputmode="numeric" value="${i.qty}" onchange="cartQty(${k},this.value)"></div>
- <div><label>سعر القطعة</label><input type="number" inputmode="decimal" value="${i.price}" onchange="cart[${k}].price=N(this.value);drawSale()"></div></div></div>`).join('')||'<div class="empty">امسح باركود المنتج</div>'}
+ <div><label>سعر القطعة</label><input type="number" inputmode="decimal" value="${i.price}" onchange="cart[${k}].price=N(this.value);drawSale()"></div></div></div>`).join('')||'<div class="empty">امسح باركود المنتج أو اختره من المخزن</div>'}
  <div class="card it"><span>المجموع</span><span class="big">${fm(tot)}</span></div>
  <button class="btn gr" onclick="payForm()" ${cart.length?'':'disabled'}>إتمام البيع</button></div>`;
  if(view==='newsale'){stopScan();setTimeout(()=>{if(view==='newsale'&&!$('#sh').innerHTML&&!scanning){scanTarget='page';startScan($('#sv'),onScan)}},250)}}
+function pickProduct(q){stopScan();const L=(D.products||[]).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+ const f=q?L.filter(x=>x.name.includes(q)||(x.barcode||'').includes(q)):L;
+ sheet(`<h3>اختر من المخزن</h3><input id="ppq" placeholder="بحث بالاسم أو الباركود" value="${esc(q||'')}" oninput="pickProduct(this.value)">
+ <div style="max-height:55vh;overflow:auto;margin-top:6px">${f.map(x=>`<div class="card" onclick="closeSheet();addCart(pById('${x.id}'))"><div class="it"><b>${esc(x.name)}</b><span>${fm(x.price)}</span></div><div class="sm">المتوفر بالمخزون: ${x.stock!=null?x.stock:'—'}${x.barcode?'':' · بدون باركود'}</div></div>`).join('')||'<div class="empty">لا نتائج — جرّب اسماً آخر</div>'}</div>`);
+ const i=$('#ppq');if(i&&q!==undefined){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}}
 function manual(){const v=$('#mc').value.trim();if(!v)return;let p=pByCode(v);if(!p){const m=D.products.filter(x=>x.name.includes(v));if(m.length===1)p=m[0];else if(m.length>1){sheet('<h3>اختر المنتج</h3>'+m.map(x=>`<div class="card" onclick="closeSheet();addCart(pById('${x.id}'))"><b>${esc(x.name)}</b> <span class="sm">${fm(x.price)}</span></div>`).join(''));return}}
  if(!p){alert('غير موجود');return}addCart(p)}
 function discAmt(tot){const ty=$('#dct')?$('#dct').value:'p',v=N($('#dcv')?$('#dcv').value:0);if(v<=0)return 0;return ty==='p'?N(Math.min(100,v)*tot/100):Math.min(v,tot)}
