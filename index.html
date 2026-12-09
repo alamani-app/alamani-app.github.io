@@ -417,8 +417,8 @@ function supView(id,keep){const s=D.suppliers.find(x=>x.id===id);
  ${s.orders.slice().reverse().map(o=>`<div class="card" onclick="orderView('${id}','${o.id}')"><div class="it"><b>${fd(o.date)} · ${fm(oTotal(o))}</b>${oTotal(o)-oPaid(o)>0?`<span class="tag b">متبقي ${fm(oTotal(o)-oPaid(o))}</span>`:'<span class="tag">مدفوعة</span>'}</div><div class="sm">${o.items.map(i=>esc(i.name)+' ×'+i.qty).join('، ')}</div></div>`).join('')||'<div class="sm">لا يوجد طلبيات</div>'}
  <button class="btn" onclick="orderForm('${id}')">+ طلبية جديدة (عدة منتجات + فاتورة + إشعار دفع)</button>`)}
 let OS={};
-function orderForm(sid){OS={date:today(),due:'',items:[],inv:'',payAmt:'',payImg:'',n:'',q:1,c:''};drawOrder(sid)}
-function readOS(){const g=i=>document.getElementById(i);if(!g('o_d'))return;OS.date=g('o_d').value||OS.date;OS.due=g('o_due').value;OS.n=g('o_n').value;OS.q=g('o_q').value;OS.c=g('o_c').value;OS.payAmt=g('o_pa').value}
+function orderForm(sid){OS={date:today(),due:'',items:[],inv:'',payAmt:'',payImg:'',n:'',q:1,c:'',nt:''};drawOrder(sid)}
+function readOS(){const g=i=>document.getElementById(i);if(!g('o_d'))return;OS.date=g('o_d').value||OS.date;OS.due=g('o_due').value;OS.n=g('o_n').value;OS.q=g('o_q').value;OS.c=g('o_c').value;OS.payAmt=g('o_pa').value;if(g('o_nt'))OS.nt=g('o_nt').value}
 function osTotal(){return N(OS.items.reduce((s,i)=>s+i.qty*i.cost,0))}
 function drawOrder(sid){const tot=osTotal();
  sheet(`<h3>طلبية جديدة</h3><label>التاريخ</label><input id="o_d" type="date" value="${OS.date}">
@@ -435,6 +435,7 @@ function drawOrder(sid){const tot=osTotal();
  <label>المبلغ المدفوع الآن</label><input id="o_pa" type="number" inputmode="decimal" value="${esc(OS.payAmt)}" placeholder="0">
  ${OS.payImg?`<img class="rc" src="${OS.payImg}"><button class="btn g s" style="margin-top:6px" onclick="OS.payImg='';readOS();drawOrder('${sid}')">إزالة الصورة</button>`:''}
  <label>${OS.payImg?'استبدال إشعار الدفع':'إرفاق صورة إشعار الدفع'}</label><input type="file" accept="image/*" onchange="pickOS(this,'payImg','${sid}')">
+ <label>ملاحظات على الطلبية</label><textarea id="o_nt" rows="2">${esc(OS.nt||'')}</textarea>
  <button class="btn" onclick="saveOrder('${sid}')">حفظ الطلبية</button>`)}
 async function pickOS(el,k,sid){const f=el.files[0];if(!f)return;readOS();OS[k]=await shrink(f);drawOrder(sid)}
 function addOI(sid){readOS();const n=OS.n.trim(),q=parseInt(OS.q)||0,c=N(OS.c);if(!n||q<1){alert('اكتب اسم المنتج والعدد');return}OS.items.push({name:n,qty:q,cost:c});OS.n='';OS.q=1;OS.c='';drawOrder(sid)}
@@ -442,7 +443,7 @@ async function saveOrder(sid){readOS();if(OS.n.trim()&&(parseInt(OS.q)||0)>=1){O
  if(!OS.items.length){alert('أضف منتجاً واحداً على الأقل');return}
  const s=D.suppliers.find(x=>x.id===sid),tot=osTotal(),pay=N(OS.payAmt);
  if(pay<0||pay>tot){alert('مبلغ الدفعة أكبر من مجموع الطلبية');return}
- const o={id:uid(),date:OS.date||today(),due:OS.due||'',items:OS.items.slice(),pays:[],invoice:'',receipts:0};
+ const o={id:uid(),date:OS.date||today(),due:OS.due||'',items:OS.items.slice(),pays:[],invoice:'',receipts:0,notes:OS.nt||''};
  if(OS.inv){o.invoice=uid();await imgPut(o.invoice,OS.inv)}
  if(pay>0||OS.payImg){let k='';if(OS.payImg){k=uid();await imgPut(k,OS.payImg)}o.pays.push({amt:pay,date:today(),img:k})}
  s.orders.push(o);save();supView(sid)}
@@ -452,6 +453,7 @@ async function orderView(sid,oid){const s=D.suppliers.find(x=>x.id===sid),o=s.or
  sheet(`<h3>طلبية ${fd(o.date)}</h3><table><tr><th>المنتج</th><th>العدد</th><th>التكلفة</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.cost)}</td></tr>`).join('')}</table>
  <div class="card" style="margin-top:8px">المجموع: <b>${fm(oTotal(o))}</b><br>المدفوع: ${fm(oPaid(o))}<br>المتبقي علينا: <b>${fm(left)}</b></div>
  <label>موعد السداد (للتنبيه)</label><div class="row"><input id="od" type="date" value="${o.due||''}" style="flex:3"><button class="btn g s" style="flex:1" onclick="D.suppliers.find(x=>x.id==='${sid}').orders.find(x=>x.id==='${oid}').due=$('#od').value;save();orderView('${sid}','${oid}')">حفظ الموعد</button></div>
+ <label>ملاحظات على الطلبية</label><div class="row"><input id="ont" value="${esc(o.notes||'')}" style="flex:3"><button class="btn g s" style="flex:1" onclick="D.suppliers.find(x=>x.id==='${sid}').orders.find(x=>x.id==='${oid}').notes=$('#ont').value;save();orderView('${sid}','${oid}')">حفظ الملاحظات</button></div>
  <h3>📄 الفاتورة</h3>${inv?`<img class="rc" src="${inv}">`:'<div class="sm">لم تُرفع فاتورة</div>'}
  <label>${inv?'استبدال':'رفع'} صورة الفاتورة</label><input type="file" accept="image/*" onchange="upImg(this,'${sid}','${oid}','inv')">
  <h3 style="margin-top:12px">💳 الدفعات وإشعارات الدفع</h3>
