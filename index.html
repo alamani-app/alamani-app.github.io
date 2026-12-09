@@ -117,8 +117,24 @@ const isNat=()=>!!window.Native;
 window.syMsg=window.syMsg||'';let syBusy=false,syTm=null;
 function syStat(m){window.syMsg=m;const e=$('#syst');if(e)e.textContent=m}
 const syBase=()=>+(localStorage.getItem('amani_base')||0);
+function syBaseData(){try{return JSON.parse(localStorage.getItem('amani_based')||'null')}catch(e){return null}}
+function sySetBase(state,ts){localStorage.setItem('amani_base',String(ts));try{localStorage.setItem('amani_based',JSON.stringify(state))}catch(e){}}
+function merge3(B,L,R){const out=Object.assign({},L);
+ ['products','sales','debts','suppliers'].forEach(k=>{const bm=new Map();((B&&B[k])||[]).forEach(x=>bm.set(x.id,x));const lm=new Map();(L[k]||[]).forEach(x=>lm.set(x.id,x));const rm=new Map();(R[k]||[]).forEach(x=>rm.set(x.id,x));
+  const ids=new Set([...bm.keys(),...lm.keys(),...rm.keys()]);const res=[];
+  ids.forEach(id=>{const inB=bm.has(id),inL=lm.has(id),inR=rm.has(id);
+   if(inB&&(!inL||!inR))return; // محذوف من طرف كان شايفه = حذف مقصود
+   if(inL&&inR){res.push((L.ts||0)>=(R.ts||0)?lm.get(id):rm.get(id))}
+   else if(inL)res.push(lm.get(id));else res.push(rm.get(id))});
+  out[k]=res});
+ const bum=new Map();((B&&B.users)||[]).forEach(x=>bum.set(x.u,x));const lum=new Map();(L.users||[]).forEach(x=>lum.set(x.u,x));const rum=new Map();(R.users||[]).forEach(x=>rum.set(x.u,x));
+ const us=new Set([...bum.keys(),...lum.keys(),...rum.keys()]);const ures=[];
+ us.forEach(u=>{const inB=bum.has(u),inL=lum.has(u),inR=rum.has(u);if(inB&&(!inL||!inR))return;if(inL&&inR)ures.push((L.ts||0)>=(R.ts||0)?lum.get(u):rum.get(u));else if(inL)ures.push(lum.get(u));else ures.push(rum.get(u))});
+ out.users=ures;
+ const nw=(L.ts||0)>=(R.ts||0)?L:R;out.pw=nw.pw;out.sq=nw.sq;out.sa=nw.sa;
+ out.rz=Math.max(L.rz||0,R.rz||0);out.seq=Math.max(L.seq||1,R.seq||1);return out}
 function syCode(){return localStorage.getItem('amani_code')||''}
-function setCode(c){c=(c||'').toUpperCase().replace(/[^A-Z2-9]/g,'');localStorage.setItem('amani_code',c);localStorage.removeItem('amani_base');syBanner()}
+function setCode(c){c=(c||'').toUpperCase().replace(/[^A-Z2-9]/g,'');localStorage.setItem('amani_code',c);localStorage.removeItem('amani_base');localStorage.removeItem('amani_based');syBanner()}
 function genCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';const r=crypto.getRandomValues(new Uint8Array(12));for(let i=0;i<12;i++)s+=A[r[i]%A.length];return s}
 function fmtCode(c){return c.replace(/(.{4})(?=.)/g,'$1-')}
 const rtUrl=p=>RTDB+'/stores/'+encodeURIComponent(syCode())+'/'+p+'.json';
@@ -155,15 +171,16 @@ async function syncNow(inter){
  try{
   syStat('⏳ جاري المزامنة...');let ok=false,pulled=false;
   for(let att=0;att<3&&!ok;att++){
-   const g=await rtGet('data');const R=g.data,rt=(R&&R.ts)||0,lt=D.ts||0,base=syBase();
-   let payload=null,newBase=base;
-   if(!R){D.ts=D.ts||Date.now();payload=D;newBase=D.ts}
-   else if(rt>base&&lt<=base){if(bkCount(R)===0&&bkCount(D)>0){D.ts=Date.now();payload=D;newBase=D.ts}else{bkSnap('قبل تحديث من المزامنة');await bkPush();syAdopt(R);newBase=rt;pulled=true}}
-   else if(rt>base&&lt>base&&rt!==lt){bkSnap('قبل دمج');await bkPush();const M=syMerge(D,R);M.ts=Date.now();syAdopt(M);payload=D;newBase=M.ts;pulled=true}
-   else if(lt>rt){if(bkCount(D)===0&&bkCount(R)>0){syAdopt(R);newBase=rt;pulled=true}else{payload=D;newBase=lt}}
-   else{newBase=Math.max(rt,base)}
+   const g=await rtGet('data');const R=g.data,rt=(R&&R.ts)||0,lt=D.ts||0,base=syBase(),B=syBaseData();
+   let payload=null,newBase=base,newState=null;
+   if(!R){D.ts=D.ts||Date.now();payload=D;newState=D;newBase=D.ts}
+   else if(B&&lt<=base&&rt<=base){newBase=Math.max(rt,base)}
+   else if(B&&lt<=base){if(bkCount(R)===0&&bkCount(D)>0&&!((R.rz||0)>(B.rz||0))){D.ts=Date.now();payload=D;newState=D;newBase=D.ts}else{bkSnap('قبل تحديث من المزامنة');await bkPush();syAdopt(R);newState=R;newBase=rt;pulled=true}}
+   else if(B&&rt<=base){if(bkCount(D)===0&&bkCount(R)>0){syAdopt(R);newState=R;newBase=rt;pulled=true}else{payload=D;newState=D;newBase=lt}}
+   else{bkSnap('قبل دمج');await bkPush();const M=B?merge3(B,D,R):syMerge(D,R);M.ts=Date.now();syAdopt(M);payload=D;newState=M;newBase=M.ts;pulled=true}
    if(payload){const w=await rtPut('data',payload,g.etag);if(w===412)continue}
-   localStorage.setItem('amani_base',newBase);ok=true;
+   if(newState)sySetBase(newState,newBase);else localStorage.setItem('amani_base',newBase);
+   ok=true;
   }
   if(!ok)throw new Error('conflict');
   await syFlushImg();
@@ -179,6 +196,13 @@ async function syFlushImg(){if(!syCode())return;const q=JSON.parse(localStorage.
  localStorage.setItem('amani_imgq',JSON.stringify(keep))}
 async function syImgGet(k){if(!syCode())return undefined;try{const g=await rtGet('imgs/'+k);if(g.data==null)return undefined;const d=await db();const t=d.transaction('i','readwrite');t.objectStore('i').put(g.data,k);return g.data}catch(e){return undefined}}
 function syBtn(){if(!syCode()){codeSheet();return}syncNow(true)}
+async function resetStore(){if(!syCode()){codeSheet();return}
+ if(!confirm('⚠️ تصفير كامل: بيمسح منتجات ومبيعات وديون ومحلات المتجر من كل الأجهزة. كلمة السر والمستخدمين بيظلوا. متأكد؟'))return;
+ if(!confirm('تأكيد أخير — ما في تراجع إلا باسترجاع نسخة احتياطية. بكمّل التصفير؟'))return;
+ bkSnap('قبل التصفير');await bkPush();
+ const empty={products:[],sales:[],debts:[],suppliers:[],seq:1,ts:Date.now(),rz:Date.now(),pw:D.pw,sq:D.sq,sa:D.sa,users:D.users||[]};
+ try{await rtPut('data',empty)}catch(e){alert('تعذر التصفير — تحقق من الإنترنت');return}
+ syAdopt(empty);sySetBase(D,D.ts);alert('تم التصفير — كل الأجهزة بتتصفّر عند أول مزامنة');go('home')}
 // ===== دخول بالبصمة / الوجه =====
 const bioGet=()=>{try{return JSON.parse(localStorage.getItem('amani_bio')||'null')}catch(e){return null}};
 async function bioAvail(){try{return!!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(e){return false}}
@@ -388,7 +412,10 @@ function rSettings(){$('#main').innerHTML=`<div class="pg">
  <div class="card"><h3 style="margin-top:0">👆 الدخول بالبصمة / الوجه</h3>
  <div class="sm" style="margin-bottom:6px">فعّل الدخول السريع لحسابك على هذا الجهاز بدون كتابة كلمة السر.</div>
  ${bioGet()?`<button class="btn r" onclick="bioOff()">إلغاء البصمة على هذا الجهاز (${esc(bioGet().u)})</button>`:`<button class="btn g" onclick="bioSetup()">تفعيل البصمة لحسابي على هذا الجهاز</button>`}</div>
- <div class="card"><h3 style="margin-top:0">🛟 النسخ الاحتياطية</h3>
+ <div class="card"><h3 style="margin-top:0">🗑️ تصفير بيانات المتجر</h3>
+ <div class="sm" style="margin-bottom:6px">يمسح كل المنتجات والمبيعات والديون والمحلات من المتجر المشترك وكل الأجهزة (كلمة السر والمستخدمين وكود المتجر بيظلوا). قبل التصفير بينحفظ نسخة احتياطية تلقائياً.</div>
+ <button class="btn r" onclick="resetStore()">تصفير بيانات المتجر</button></div>
+
  <div class="sm" style="margin-bottom:6px">نسخة تلقائية بتنحفظ قبل أي تحديث من المزامنة (على الجهاز وعلى المتجر المشترك).</div>
  <button class="btn g" onclick="bkNow()">نسخة احتياطية الآن</button>
  <button class="btn s" onclick="bkView()">عرض النسخ والاسترجاع</button></div></div>`}
