@@ -109,7 +109,7 @@ function doRestore(){try{const o=JSON.parse($('#rt').value);if(!o.products)throw
 
 // ===== Google Drive sync =====
 const GCID_WEB='385836443574-5g4jllfccknb2n3m8dsk9siah5b7vqbh'+'.apps.googleuser'+'content.com',GCID_DEV='__GCID_DEV__',GCSEC_DEV='__GCSEC_DEV__';
-const SCOPE='https://www.googleapis.com/auth/drive.appdata',DAPI='https://www.googleapis.com/drive/v3/files',DUP='https://www.googleapis.com/upload/drive/v3/files';
+const SCOPE='https://www.googleapis.com/auth/drive.file',DAPI='https://www.googleapis.com/drive/v3/files',DUP='https://www.googleapis.com/upload/drive/v3/files';
 window.syMsg='';let syBusy=false,syTm=null;
 function syStat(m){window.syMsg=m;const e=$('#syst');if(e)e.textContent=m}
 const isNat=()=>!!(window.Native&&Native.token);
@@ -117,20 +117,20 @@ const syBase=()=>+(localStorage.getItem('amani_base')||0);
 function loadGIS(){return new Promise((ok,no)=>{if(window.google&&google.accounts)return ok();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=ok;s.onerror=()=>no('gis');document.head.appendChild(s)})}
 async function syToken(inter){
  if(isNat()){let t='';try{t=Native.token()}catch(e){}return t||null}
- const c=localStorage.getItem('amani_tok');if(c){try{const o=JSON.parse(c);if(Date.now()<o.exp-60000)return o.t}catch(e){}}
+ const c=localStorage.getItem('amani_tok2');if(c){try{const o=JSON.parse(c);if(Date.now()<o.exp-60000)return o.t}catch(e){}}
  if(GCID_WEB.startsWith('__'))return null;
  try{await loadGIS()}catch(e){return null}
  return new Promise(ok=>{let done=false;const fin=v=>{if(!done){done=true;ok(v)}};
   const tc=google.accounts.oauth2.initTokenClient({client_id:GCID_WEB,scope:SCOPE,prompt:inter?'':'none',login_hint:'creativety.co@gmail.com',
-   callback:r=>{if(r&&r.access_token){localStorage.setItem('amani_tok',JSON.stringify({t:r.access_token,exp:Date.now()+(r.expires_in||3600)*1000}));localStorage.setItem('amani_ok','1');fin(r.access_token)}else fin(null)},
+   callback:r=>{if(r&&r.access_token){localStorage.setItem('amani_tok2',JSON.stringify({t:r.access_token,exp:Date.now()+(r.expires_in||3600)*1000}));localStorage.setItem('amani_ok2','1');fin(r.access_token)}else fin(null)},
    error_callback:()=>fin(null)});
   try{tc.requestAccessToken()}catch(e){fin(null)}
   setTimeout(()=>fin(null),inter?120000:8000)})}
-async function dapi(tok,url,opt){opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+tok},opt.headers||{});const r=await fetch(url,opt);if(r.status===401){localStorage.removeItem('amani_tok');throw new Error('auth')}if(!r.ok)throw new Error('http'+r.status);return r}
-async function dFind(tok,name){const r=await dapi(tok,DAPI+'?spaces=appDataFolder&fields=files(id,name)&q='+encodeURIComponent("name='"+name+"'"));const j=await r.json();return j.files&&j.files[0]?j.files[0].id:null}
+async function dapi(tok,url,opt){opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+tok},opt.headers||{});const r=await fetch(url,opt);if(r.status===401){localStorage.removeItem('amani_tok2');throw new Error('auth')}if(!r.ok)throw new Error('http'+r.status);return r}
+async function dFind(tok,name){const r=await dapi(tok,DAPI+'?spaces=drive&fields=files(id,name)&q='+encodeURIComponent("name='"+name+"' and trashed=false"));const j=await r.json();return j.files&&j.files[0]?j.files[0].id:null}
 async function dPut(tok,name,text,id){
  if(id){await dapi(tok,DUP+'/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:text});return id}
- const b='amb'+Date.now(),meta=JSON.stringify({name:name,parents:['appDataFolder']});
+ const b='amb'+Date.now(),meta=JSON.stringify({name:name});
  const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+meta+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+text+'\r\n--'+b+'--';
  const r=await dapi(tok,DUP+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:body});return (await r.json()).id}
 async function dGet(tok,id){return await (await dapi(tok,DAPI+'/'+id+'?alt=media')).text()}
@@ -159,7 +159,7 @@ async function syncNow(inter){
   if(pulled&&!$('#sh').innerHTML&&document.activeElement.tagName!=='INPUT')render();
  }catch(e){syStat(e.message==='auth'?'☁️ اضغط الزر لإعادة تسجيل الدخول':'⚠️ فشلت المزامنة، سيعاد المحاولة')}
  finally{syBusy=false}}
-function syQ(){if(!localStorage.getItem('amani_ok')&&!isNat())return;clearTimeout(syTm);syTm=setTimeout(()=>syncNow(false),4000)}
+function syQ(){if(!localStorage.getItem('amani_ok2')&&!isNat())return;clearTimeout(syTm);syTm=setTimeout(()=>syncNow(false),4000)}
 // images
 function syImgQ(k,v){const q=JSON.parse(localStorage.getItem('amani_imgq')||'[]');if(!q.includes(k))q.push(k);localStorage.setItem('amani_imgq',JSON.stringify(q));syQ()}
 async function syFlushImg(tok){const q=JSON.parse(localStorage.getItem('amani_imgq')||'[]');const keep=[];
@@ -178,9 +178,9 @@ async function syBtn(){
    closeSheet()}
  }
  syncNow(true)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(localStorage.getItem('amani_ok')||isNat()))syncNow(false)});
-setInterval(()=>{if(!document.hidden&&(localStorage.getItem('amani_ok')||isNat())&&!$('#sh').innerHTML)syncNow(false)},90000);
-setTimeout(()=>{if(localStorage.getItem('amani_ok')||isNat())syncNow(false)},1500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(localStorage.getItem('amani_ok2')||isNat()))syncNow(false)});
+setInterval(()=>{if(!document.hidden&&(localStorage.getItem('amani_ok2')||isNat())&&!$('#sh').innerHTML)syncNow(false)},90000);
+setTimeout(()=>{if(localStorage.getItem('amani_ok2')||isNat())syncNow(false)},1500);
 // invoices & exports
 const csvq=s=>{s=String(s==null?'':s);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
 function saleInvoiceHTML(s){const rows=s.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fm(i.price)}</td><td>${fm(i.qty*i.price)}</td></tr>`).join('');
