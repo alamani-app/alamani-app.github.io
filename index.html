@@ -6,6 +6,7 @@
 :root{--p:#b8336a;--pd:#7d1f48;--bg:#faf3f6;--soft:#f1dde6;--txm:#7a5565;--smt:#8a6a78;--bd:#dcc3cf;--th:#f6e7ee;--ln:#eedde5}
 body[data-theme=purple]{--p:#7b2fbe;--pd:#4c1a75;--bg:#f6f2fb;--soft:#e9ddf7;--txm:#5f4a75;--smt:#7d6a8a;--bd:#d3c2e6;--th:#efe6f8;--ln:#e5d9f2}
 body[data-theme=teal]{--p:#0e7c7b;--pd:#084f4e;--bg:#f0f8f7;--soft:#d8eceb;--txm:#3f6564;--smt:#5f7d7c;--bd:#b8d8d7;--th:#e0f0ef;--ln:#d3e6e5}
+body[data-theme=logo]{--p:#8a6a45;--pd:#271813;--bg:#f7f2ea;--soft:#ece0cd;--txm:#6b5638;--smt:#857050;--bd:#dccbb0;--th:#f2e9d8;--ln:#e8dcc4}
 body[data-theme=gold]{--p:#a5671b;--pd:#6d4210;--bg:#faf6ef;--soft:#f2e4cd;--txm:#75592f;--smt:#8a7350;--bd:#e2d0b0;--th:#f5e9d2;--ln:#ecdfc6}
 .thm{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #ccc;cursor:pointer;display:inline-block}
 .thm.on{box-shadow:0 0 0 3px var(--p)}
@@ -63,7 +64,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const N=x=>Math.round((+x||0)*100)/100;
 const fm=x=>N(x).toLocaleString('en-US')+' ₪';
-const THEMES=[['pink','وردي','#b8336a'],['purple','بنفسجي','#7b2fbe'],['teal','تركواز','#0e7c7b'],['gold','ذهبي','#a5671b']];
+const THEMES=[['pink','وردي','#b8336a'],['purple','بنفسجي','#7b2fbe'],['teal','تركواز','#0e7c7b'],['gold','ذهبي','#a5671b'],['logo','اللوجو','#453224']];
 const curTheme=()=>localStorage.getItem('amani_theme')||'pink';
 function setTheme(t){localStorage.setItem('amani_theme',t);if(t==='pink')document.body.removeAttribute('data-theme');else document.body.setAttribute('data-theme',t);if(view==='home')render()}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
