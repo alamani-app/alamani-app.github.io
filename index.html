@@ -86,9 +86,9 @@ function checkFA(){const a=$('#fa').value.trim();if(a&&a===String(D.sa).trim()){
 function setNewPw(){const a=$('#np1').value,b=$('#np2').value;if(a.length<4){$('#nperr').textContent='كلمة السر قصيرة (٤ خانات على الأقل)';return}if(a!==b){$('#nperr').textContent='غير متطابقتين';return}D.pw=a;save();closeSheet();alert('تم تغيير كلمة السر')}
 // nav
 let view='home',stack=[];
-function go(v,arg){stopScan();if(CU&&CU.role==='cashier'&&v!=='needs'){newSale();return}if(CU&&CU.role!=='owner'&&v==='settings')v='home';view=v;window.scrollTo(0,0);render(arg)}
+function go(v,arg){stopScan();if(CU&&CU.role==='cashier'&&v!=='needs'&&v!=='debts'){newSale();return}if(CU&&CU.role!=='owner'&&v==='settings')v='home';view=v;window.scrollTo(0,0);render(arg)}
 const TT={home:'الأماني كوزماتك',products:'المنتجات',sales:'المبيعات',debts:'الديون المستحقة',suppliers:'محلات التوريد',needs:'نواقص المحل',stats:'الإحصائية',settings:'الإعدادات'};
-window.goBack=function(){if($('#sh').innerHTML){closeSheet();return true}if(scanning){stopScan();return true}if(CU&&CU.role==='cashier'){if(view==='needs'){newSale();return true}return false}if(view!=='home'){go('home');return true}return false};
+window.goBack=function(){if($('#sh').innerHTML){closeSheet();return true}if(scanning){stopScan();return true}if(CU&&CU.role==='cashier'){if(view==='needs'||view==='debts'){newSale();return true}return false}if(view!=='home'){go('home');return true}return false};
 if(window.history&&history.pushState){try{history.pushState({am:1},'');window.addEventListener('popstate',()=>{try{if(goBack())history.pushState({am:1},'')}catch(e){}})}catch(e){}}
 window.onHide=function(){stopScan()};
 function syBanner(){const b=$('#syb');if(!b)return;
@@ -345,6 +345,7 @@ function drawSale(){const tot=cart.reduce((s,i)=>s+i.qty*i.price,0);const p=last
  <div class="row"><input id="mc" placeholder="أو اكتب الباركود / اسم المنتج" style="flex:3"><button class="btn g s" style="flex:1" onclick="manual()">إضافة</button></div>
  <button class="btn o s" style="width:100%;margin-top:6px" onclick="pickProduct()">📋 اختيار منتج من المخزن (للمنتجات بدون باركود)</button>
  <button class="btn g s" style="width:100%;margin-top:6px" onclick="go('needs')">🛍️ نواقص المحل (للشراء)</button>
+ <button class="btn g s" style="width:100%;margin-top:6px" onclick="go('debts')">💰 ديون الزبائن (لنا)</button>
  ${p?`<div class="card" style="margin-top:8px;border:2px solid #b8336a"><b>${esc(p.name)}</b><div class="row" style="margin-top:4px"><div>سعر البيع: <b>${fm(p.price)}</b></div><div>آخر سعر بيع: <b>${p.lastPrice!=null?fm(p.lastPrice):'—'}</b></div></div>
  <div class="sm">المخزون: ${p.stock} · باركود: ${esc(p.barcode)}${p.notes?' · '+esc(p.notes):''}</div></div>`:''}
  <h3 style="color:#b8336a;margin:12px 0 4px">السلة</h3>${cartWarn?`<div class="sm" style="color:#c0392b;font-weight:bold;margin:2px 2px 6px">${esc(cartWarn)}</div>`:''}
@@ -396,10 +397,10 @@ function delSale(id){if(!confirm('حذف العملية وإرجاع المخز�
 // debts (customers)
 const dPaid=d=>(d.pays||[]).reduce((s,p)=>s+p.amt,0),dLeft=d=>N(d.amount-dPaid(d));
 const totalDebts=()=>N(D.debts.reduce((s,d)=>s+dLeft(d),0));
-function rDebts(){const L=D.debts.filter(d=>dLeft(d)>0).sort((a,b)=>a.due<b.due?-1:1),t=today();
+function rDebts(){const ro=CU&&CU.role==='cashier';const L=D.debts.filter(d=>dLeft(d)>0).sort((a,b)=>a.due<b.due?-1:1),t=today();
  $('#main').innerHTML=`<div class="pg"><div class="card it"><span>إجمالي الديون لنا</span><span class="big">${fm(totalDebts())}</span></div>
- <div class="card"><b>⬇️ تصدير كشف الديون</b><div class="row" style="margin-top:6px"><button class="btn s" style="flex:1" onclick="dl('ديون-'+today()+'.txt',debtsTXT())">نصي</button><button class="btn s" style="flex:1" onclick="dl('ديون-'+today()+'.csv',debtsCSV())">Excel</button><button class="btn s" style="flex:1" onclick="printDoc(debtsHTML())">PDF</button><button class="btn s" style="flex:1" onclick="shareTxt(debtsTXT())">مشاركة</button></div></div>
- ${L.map(d=>`<div class="card" onclick="debtView('${d.id}')"><div class="it"><b>${esc(d.name)}</b><b>${fm(dLeft(d))}</b></div><div class="sm">الموعد: ${d.due} ${d.due<t?'<span class="tag b">متأخر</span>':d.due===t?'<span class="tag w">اليوم</span>':''}</div></div>`).join('')||'<div class="empty">لا يوجد ديون 🎉</div>'}
+ ${ro?'':`<div class="card"><b>⬇️ تصدير كشف الديون</b><div class="row" style="margin-top:6px"><button class="btn s" style="flex:1" onclick="dl('ديون-'+today()+'.txt',debtsTXT())">نصي</button><button class="btn s" style="flex:1" onclick="dl('ديون-'+today()+'.csv',debtsCSV())">Excel</button><button class="btn s" style="flex:1" onclick="printDoc(debtsHTML())">PDF</button><button class="btn s" style="flex:1" onclick="shareTxt(debtsTXT())">مشاركة</button></div></div>`}
+ ${L.map(d=>`<div class="card"${ro?'':` onclick="debtView('${d.id}')"`}><div class="it"><b>${esc(d.name)}</b><b>${fm(dLeft(d))}</b></div><div class="sm">الموعد: ${d.due} ${d.due<t?'<span class="tag b">متأخر</span>':d.due===t?'<span class="tag w">اليوم</span>':''}</div></div>`).join('')||'<div class="empty">لا يوجد ديون 🎉</div>'}
  ${D.debts.some(d=>dLeft(d)<=0)?`<h3 style="color:#8a6a78">مسددة</h3>`+D.debts.filter(d=>dLeft(d)<=0).slice(-20).map(d=>`<div class="card sm">${esc(d.name)} · ${fm(d.amount)} ✓</div>`).join(''):''}</div>`}
 async function debtView(id){const d=D.debts.find(x=>x.id===id);
  d.pays=d.pays||[];const imgs=[];for(const p of d.pays)imgs.push(p.img?await imgGet(p.img):null);
