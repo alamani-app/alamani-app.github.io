@@ -396,9 +396,19 @@ function saveProd(id){const n=$('#f_n').value.trim(),b=$('#f_b').value.trim();if
 function delProd(id){if(!confirm('حذف المنتج؟'))return;D.products=D.products.filter(p=>p.id!==id);save();closeSheet();rProducts()}
 // sales
 let cart=[];
+const saleClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hebron',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function saleWhen(value){
+ if(typeof value!=='string')return '';
+ const day=fd(value);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return '';
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value))return day;
+ const ms=Date.parse(value);if(!Number.isFinite(ms))return day;
+ const p=Object.fromEntries(saleClock.formatToParts(ms).map(({type,value})=>[type,value]));
+ return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
 function rSales(){const L=D.sales.slice().sort((a,b)=>b.date<a.date?-1:1);
  $('#main').innerHTML=`<div class="pg"><button class="btn gr" style="margin:0 0 10px;font-size:19px" onclick="newSale()">🛒 بيع جديد (مسح باركود)</button>
- ${L.slice(0,200).map(s=>`<div class="card" onclick="saleView('${s.id}')"><div class="it"><b>${fm(s.total)}</b><span class="sm">${fd(s.date)}${s.by?' · '+esc(s.by):''}</span></div>
+ ${L.slice(0,200).map(s=>`<div class="card" onclick="saleView('${s.id}')"><div class="it"><b>${fm(s.total)}</b><span class="sm"><bdi dir="ltr">${saleWhen(s.date)}</bdi>${s.by?' · <bdi>'+esc(s.by)+'</bdi>':''}</span></div>
  <div class="sm">${s.items.map(i=>esc(i.name)+(i.qty>1?' ×'+i.qty:'')).join('، ')}</div>
  <div style="margin-top:4px"><span class="tag">${s.method==='cash'?'نقدي':esc(trTxt(s))}</span>${s.remaining>0?` <span class="tag b">متبقي ${fm(s.remaining)} على ${esc(s.debtor)}</span>`:''}</div></div>`).join('')||'<div class="empty">لا يوجد مبيعات بعد.</div>'}</div>`}
 function newSale(){cart=[];view='newsale';rememberView();$('#ttl').textContent='بيع جديد';$('#fabw').innerHTML='';drawSale();setTimeout(()=>{scanTarget='page';startScan($('#sv'),onScan)},200)}
