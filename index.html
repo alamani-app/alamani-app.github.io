@@ -1094,7 +1094,8 @@ const keyOf=(iso,p)=>{const d=new Date(iso);if(p==='d')return fd(localDay(d));if
 const localDay=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 function periods(p){const out=[],now=new Date();for(let i=0;i<(p==='d'?14:p==='w'?10:12);i++){const d=new Date(now);if(p==='d')d.setDate(d.getDate()-i);else if(p==='w')d.setDate(d.getDate()-7*i);else{d.setDate(1);d.setMonth(d.getMonth()-i)}out.push(keyOf(d.toISOString(),p))}return out}
 function lbl(k,p){return p==='w'?'أسبوع '+k:k}
-function rStats(){const ks=periods(per),m={};ks.forEach(k=>m[k]={s:0,p:0,n:0,rem:0,col:0});
+function rStats(){rStats0();if(CU&&CU.role==='owner'){const host=document.querySelector('#main .pg');if(host){const card=document.createElement('div');card.className='card';const a=document.createElement('a');a.id='owner-expenses-site';a.href='https://amani-expenses-owner.firebaseapp.com/';a.target='_blank';a.rel='noopener noreferrer';a.textContent='المصروفات اليومية';card.append(a);host.append(card)}}}
+function rStats0(){const ks=periods(per),m={};ks.forEach(k=>m[k]={s:0,p:0,n:0,rem:0,col:0});
  D.sales.forEach(s=>{const k=keyOf(s.date,per);if(!m[k])return;const pr=s.items.reduce((t,i)=>t+(i.price-(i.cost||0))*i.qty,0);m[k].s+=s.total;m[k].p+=pr;m[k].n++;m[k].rem+=s.remaining});
  const cur=m[ks[0]],mx=Math.max(1,...ks.map(k=>m[k].s));
  const top={};D.sales.forEach(s=>{if(keyOf(s.date,per)!==ks[0])return;s.items.forEach(i=>{top[i.name]=(top[i.name]||0)+i.qty})});
