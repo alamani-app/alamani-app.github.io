@@ -91,7 +91,8 @@ let CU=null;
 const auditEndpoint='https://amani-audit-test-default-rtdb.firebaseio.com';
 const AUDIT_AUTH_URL='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=AIzaSyDXxjlW5LUuXNdSVqZMYILxvSX2BXCYcDY'; // isolated audit project RTDB; retail backend untouched
 const AUDIT_KEEP_DAYS=90;
-let auditAuth=null,auditFb=null,auditBinding=null; // binding: non-secret {legacyUser,email,uid} for THIS device
+let auditAuth=null,auditFb=null,auditBinding=null,auditHiddenSynthetic=0;
+const AUDIT_SYNTHETIC_UIDS=new Set(['47cNTvOZx8X5DikuQNc6AgrWMCo1','V8QLIJoUxza7PcDMb04GHZ8dlDG3','IiNqHvJvn5NfadaaUryUN24ayrw2']); // retired synthetic QA identities on the audit project (deactivated); their rows are display-hidden, never deleted // binding: non-secret {legacyUser,email,uid} for THIS device
 try{auditFb=firebase.initializeApp({apiKey:'AIzaSyDXxjlW5LUuXNdSVqZMYILxvSX2BXCYcDY',authDomain:'amani-audit-test.firebaseapp.com',projectId:'amani-audit-test'},'amaniAudit')}catch(e){}
 function auditLoadBinding(){try{auditBinding=JSON.parse(localStorage.getItem('amani_audit_binding')||'null')}catch(e){auditBinding=null}}
 auditLoadBinding();
@@ -131,6 +132,7 @@ async function auditGetReport(day){
  if(!accountOwner()||!auditAuth)return;
  auditReportReady=false;auditRemote=[];
  try{const tok=await auditToken();if(!tok)throw Error('report');const rsp=await fetch(auditDb('/events.json',tok));if(!rsp.ok)throw Error('report');const obj=await rsp.json();let rows=obj?Object.values(obj):[];if(!accountOwner()||!Array.isArray(rows))return;
+  auditHiddenSynthetic=rows.filter(r=>AUDIT_SYNTHETIC_UIDS.has((r.who||{}).id)).length;rows=rows.filter(r=>!AUDIT_SYNTHETIC_UIDS.has((r.who||{}).id));
   const cut=Date.now()-AUDIT_KEEP_DAYS*86400000,keep=[];
   for(const r of rows){if((r.at||r.start||0)<cut&&r.eventId){try{await fetch(auditDb('/events/'+encodeURIComponent(r.eventId)+'.json',tok),{method:'DELETE'})}catch(e){}}else keep.push(r)}
   rows=keep;
@@ -225,7 +227,7 @@ function auditDisplay(day){
  <p class="sm">المدة تقريبية وتشمل وقت فتح البرنامج بعد الدخول، حتى بدون نت. ما بنحسب الشاشة المقفلة أو وقت بقاء التطبيق بالخلفية. بنسجل العمليات المحفوظة فقط.</p>
  <p class="sm">هذا السجل بلاغات موثّقة المصدر: هوية المُرسِل مؤكدة بحسابه، والتفاصيل كما أبلغها جهازه — ليست إثباتًا مستقلًا أن العملية تمت. خانة «التحقق» تقارن البلاغ بسجلات المتجر الحالية.</p>
  <p class="sm">حذف البلاغات الأقدم من ${AUDIT_KEEP_DAYS} يومًا يتم عند فتح المالك لهذه الصفحة، وهو تنظيف عند الاستخدام وليس حدًا زمنيًا مضمونًا.</p>
- ${!auditReportReady?'<p class="sm" role="status">السجل المشترك غير متاح. المعروض من هذا المتصفح فقط.</p>':''}${auditWarning?'<p class="sm" role="status">تعذّر حفظ جزء من سجل الاختبار. قد تكون المدة أو الحركات ناقصة.</p>':''}${output}`);
+ ${!auditReportReady?'<p class="sm" role="status">السجل المشترك غير متاح. المعروض من هذا المتصفح فقط.</p>':''}${auditHiddenSynthetic>0?`<p class="sm" role="status">تم إخفاء ${auditHiddenSynthetic} حركة تجريبية من بيئة الاختبار؛ السجلات محفوظة وما انحذفت.</p>`:''}${auditWarning?'<p class="sm" role="status">تعذّر حفظ جزء من سجل الاختبار. قد تكون المدة أو الحركات ناقصة.</p>':''}${output}`);
 }
 
 function auditTxn(kind,rec,supplier,delta){
